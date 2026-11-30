@@ -356,6 +356,25 @@ jobs:
             }, 300);
             setInterval(function(){console.log('hb');},1000);
           }
+          if('${{ inputs.mode }}' == 'fl'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function bts(c){ try{ return Thread.backtrace(c, Backtracer.FUZZY).map(function(x){var m=Process.findModuleByAddress(x);return m?m.name+'!0x'+x.sub(m.base).toString(16):String(x);}).join(' < '); }catch(e){ return 'nobt'; } }
+            L('=== fl start');
+            ['kill','tgkill','exit','_exit','abort','raise'].forEach(function(n){
+              var e=E(n); L('hook '+n+'='+e);
+              if(!e) return;
+              Interceptor.attach(e,{onEnter:function(a){ var m=Process.findModuleByAddress(this.returnAddress); L('CALL '+n+' a0='+a[0]+' a1='+a[1]+' from '+(m?m.name+'!0x'+this.returnAddress.sub(m.base).toString(16):this.returnAddress)+' bt '+bts(this.context)); }});
+            });
+            var sc=E('syscall');
+            if(sc) Interceptor.attach(sc,{onEnter:function(a){ var n=a[0].toInt32(); if([1,37,248,268,269,113].indexOf(n)<0) return; var m=Process.findModuleByAddress(this.returnAddress); L('SYS '+n+' a1='+a[1]+' from '+(m?m.name+'!0x'+this.returnAddress.sub(m.base).toString(16):this.returnAddress)+' bt '+bts(this.context)); }});
+            setTimeout(function(){
+              Java.perform(function(){
+                try{ Java.use('tlb.z').a.overload('java.lang.String').implementation=function(a){ L('ZACODE '+a+' bt '+bts(null)); }; L('za ok'); }catch(e){ L('za fail '+e); }
+              });
+            }, 400);
+            setInterval(function(){ L('hb'); }, 1000);
+          }
           function loghook(name, isPrint){
             var p = E(name);
             if(!p){ console.log('nohook '+name); return; }
@@ -396,6 +415,7 @@ jobs:
           $A shell 'ls -lt /data/tombstones 2>/dev/null | head -5' > ../out/tomb.txt || true
           $A shell 'dmesg | tail -30' > ../out/dmesg.txt || true
           $A pull /data/data/com.supercell.brawlstars/cache/sc_dump.bin ../out/ >/dev/null 2>&1 || true
+          $A pull /data/data/com.supercell.brawlstars/cache/hook.log ../out/ >/dev/null 2>&1 || true
           for f in $($A shell 'ls /data/local/tmp/an_*.bin 2>/dev/null' | tr -d '\r'); do $A pull "$f" ../out/ >/dev/null 2>&1; done
           $A shell 'logcat -b events -d | grep -i "am_proc_died\|am_crash\|am_kill" | tail -10' > ../out/events.txt || true
           $A exec-out screencap -p > ../out/final.png || true
