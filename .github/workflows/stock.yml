@@ -20,7 +20,7 @@ jobs:
       - name: redroid
         run: |
           docker pull redroid/redroid:14.0.0-latest
-          docker run -d --name r --privileged \
+          docker run -d --name redroid --privileged \
             -v /dev/binderfs:/dev/binderfs \
             -p 127.0.0.1:5555:5555 \
             --memory 6g \
@@ -31,14 +31,14 @@ jobs:
           ok=0
           for i in $(seq 1 50); do
             sleep 3
-            s=$(timeout 10 docker exec r getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+            s=$(timeout 10 docker exec redroid getprop sys.boot_completed 2>/dev/null | tr -d '\r')
             echo "try $i boot=[$s]"
             if [ "$s" = "1" ]; then ok=1; break; fi
           done
           echo "--- container log tail ---"
-          docker logs r 2>&1 | tail -25
+          docker logs redroid 2>&1 | tail -25
           [ "$ok" = "1" ] || { echo "BOOT FAILED"; exit 1; }
-          timeout 10 docker exec r sh -c 'getprop ro.build.version.release; getprop ro.product.cpu.abilist; getprop ro.zygote'
+          timeout 10 docker exec redroid sh -c 'getprop ro.build.version.release; getprop ro.product.cpu.abilist; getprop ro.zygote'
       - name: apk
         run: |
           mkdir -p apk && cd apk
@@ -71,7 +71,7 @@ jobs:
           wc -l logcat.txt 2>/dev/null || true
           grep -icE 'Fatal signal|AndroidRuntime|Exiting|houdini' logcat.txt 2>/dev/null || true
           $A exec-out screencap -p > final.png 2>/dev/null || true
-          docker logs r > container.txt 2>&1 || true
+          docker logs redroid > container.txt 2>&1 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
