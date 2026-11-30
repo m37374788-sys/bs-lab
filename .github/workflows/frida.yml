@@ -70,8 +70,10 @@ jobs:
           cd apk
           $A install-multiple --abi armeabi-v7a -r -g *.apk 2>&1 | tail -2
           $A push /tmp/fs /data/local/tmp/fs >/dev/null
-          $A shell 'chmod 755 /data/local/tmp/fs; /data/local/tmp/fs -D' 
-          sleep 3
+          $A shell 'chmod 755 /data/local/tmp/fs'
+          $A shell 'nohup /data/local/tmp/fs >/data/local/tmp/fs.log 2>&1 &'
+          sleep 6
+          $A shell 'cat /data/local/tmp/fs.log; netstat -ltn 2>/dev/null | grep 27042' || true
           cat > hook.js <<'EOF'
           function rng(m){ return [m.base, m.base.add(m.size)]; }
           var g = null;
