@@ -985,6 +985,41 @@
             }});
             setInterval(function(){ L('hb'); }, 600);
           }
+          if(MODE == 'na5'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function where(a){ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }
+            L('=== na5');
+            Java.perform(function(){
+              try{
+                var vm=Java.vm.handle; var vtbl=vm.readPointer();
+                var getEnv=new NativeFunction(vtbl.add(6*4).readPointer(),'int',['pointer','pointer','int']);
+                var envp=Memory.alloc(4); var rc=getEnv(vm,envp,0x10006); var env=envp.readPointer();
+                if(rc!=0||!env){ L('noenv'); return; }
+                var tbl=env.readPointer();
+                var gstr=new NativeFunction(tbl.add(169*4).readPointer(),'pointer',['pointer','pointer','pointer']);
+                var rstr=new NativeFunction(tbl.add(170*4).readPointer(),'void',['pointer','pointer','pointer']);
+                function trystr(p){
+                  try{ if(p.compare(0x10000)<0) return null; var cp=gstr(env,p,null); if(!cp||cp.isNull()) return null;
+                    var s=cp.readCString(); rstr(env,p,cp); return s; }catch(e){ return null; }
+                }
+                [141,142,143].forEach(function(i){
+                  var fn=ptr(tbl.add(i*4).readPointer());
+                  if(fn.isNull()) { L('slot '+i+' null'); return; }
+                  Interceptor.attach(fn,{onEnter:function(a){
+                    var mm=Process.findModuleByAddress(this.returnAddress);
+                    if(!mm || !/libsupercell/.test(mm.name)) return;
+                    var strs=[];
+                    for(var k=2;k<6;k++){ var s=trystr(a[k]); if(s!==null) strs.push(k+':['+(s.length>40?s.slice(0,40):s)+']'); }
+                    L('CSVM['+i+'] from '+where(this.returnAddress)+' '+strs.join(' '));
+                    if(strs.length) { try{ L(' bt '+Thread.backtrace(this.context,Backtracer.FUZZY).slice(0,10).map(where).join(' < ')); }catch(e){} }
+                  }});
+                });
+                L('installed');
+              }catch(e){ L('fail '+e); }
+            });
+            setInterval(function(){ L('hb'); }, 600);
+          }
           if(MODE == 'ex'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
