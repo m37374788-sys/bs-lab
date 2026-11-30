@@ -69,34 +69,44 @@ jobs:
             p=$(pidof com.supercell.brawlstars)
             [ -n "$p" ] && break
           done
-          sleep 0.2
-          grep libg.so /proc/$p/maps > /data/local/tmp/lg.maps
-          i=0
-          while read line; do
-            i=$((i+1))
-            start=${line%%-*}
-            rest=${line#*-}
-            end=${rest%% *}
-            dd if=/proc/$p/mem of=/data/local/tmp/lg_$i.bin bs=4096 skip=$((0x$start/4096)) count=$(( (0x$end-0x$start)/4096 )) 2>/dev/null
-          done < /data/local/tmp/lg.maps
+          p=${p%% *}
+          kill -STOP $p
           cp /proc/$p/maps /data/local/tmp/pid.maps
+          n=0
+          while [ $n -lt 25 ]; do
+            n=$((n+1))
+            grep libg.so /proc/$p/maps > /data/local/tmp/m_$n.txt 2>/dev/null
+            if [ -s /data/local/tmp/m_$n.txt ]; then
+              i=0
+              while read line; do
+                i=$((i+1))
+                start=${line%%-*}
+                rest=${line#*-}
+                end=${rest%% *}
+                dd if=/proc/$p/mem of=/data/local/tmp/x_${n}_$i.bin bs=4096 skip=$((0x$start/4096)) count=$(( (0x$end-0x$start)/4096 )) 2>/dev/null
+              done < /data/local/tmp/m_$n.txt
+            fi
+            kill -CONT $p 2>/dev/null || break
+            sleep 0.005
+            kill -STOP $p 2>/dev/null || break
+          done
+          kill -9 $p 2>/dev/null
           echo done > /data/local/tmp/lg.done
           EOF
           $A push d.sh /data/local/tmp/d.sh
-          $A shell 'chmod 777 /data/local/tmp/d.sh; rm -f /data/local/tmp/lg_*.bin /data/local/tmp/lg.done'
-          $A shell 'nohup sh /data/local/tmp/d.sh >/dev/null 2>&1 &'
+          $A shell 'chmod 777 /data/local/tmp/d.sh; rm -f /data/local/tmp/x_*.bin /data/local/tmp/m_*.txt /data/local/tmp/lg.done'
           timeout 10 adb -s 127.0.0.1:5555 logcat -c
+          ($A shell 'sh /data/local/tmp/d.sh' >/dev/null 2>&1 &)
           timeout 20 adb -s 127.0.0.1:5555 shell 'am start -n com.supercell.brawlstars/.GameApp' 2>&1 | tail -1
-          sleep 25
-          for i in $(seq 1 20); do
+          for i in $(seq 1 40); do
             d=$($A shell 'cat /data/local/tmp/lg.done 2>/dev/null' | tr -d '\r')
             [ "$d" = "done" ] && break
             sleep 3
           done
-          $A shell 'ls -l /data/local/tmp/'
+          $A shell 'ls -l /data/local/tmp/ | head -5; ls /data/local/tmp/x_*.bin | wc -l'
           mkdir -p ../out
-          $A pull /data/local/tmp/lg.maps ../out/ 2>&1 | tail -1
-          $A shell 'ls /data/local/tmp/lg_*.bin' | tr -d '\r' | while read f; do $A pull "$f" ../out/ 2>&1 | tail -1; done
+          $A pull /data/local/tmp/pid.maps ../out/ 2>&1 | tail -1
+          for f in $($A shell 'ls /data/local/tmp/m_*.txt /data/local/tmp/x_*.bin' | tr -d '\r'); do $A pull "$f" ../out/ >/dev/null 2>&1; done
           $A logcat -d -v threadtime > ../out/logcat.txt 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         with:
