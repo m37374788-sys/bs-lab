@@ -104,10 +104,10 @@ jobs:
             sleep 6
             P=$($A shell 'pidof com.supercell.brawlstars' | tr -d '\r')
             echo "pid=$P" >> /tmp/dg.log
-            $A shell "debuggerd -b $P" >> /tmp/dg.log 2>&1
+            $A shell "debuggerd -b $P" >> /tmp/dg.log 2>&1 || true
             sleep 2
             P=$($A shell 'pidof com.supercell.brawlstars' | tr -d '\r')
-            $A shell "debuggerd -b $P" >> /tmp/dg.log 2>&1
+            $A shell "debuggerd -b $P" >> /tmp/dg.log 2>&1 || true
             sleep 4
             P=$($A shell 'pidof com.supercell.brawlstars' | tr -d '\r')
             $A shell "ls -l /proc/$P/task 2>/dev/null; for t in /proc/$P/task/*; do cat \$t/comm; done" >> /tmp/dg.log 2>&1
