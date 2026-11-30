@@ -1,6 +1,13 @@
 name: stock-boot
 on:
   workflow_dispatch:
+    inputs:
+      abi:
+        description: "abi split to install"
+        default: "arm64-v8a"
+      asset_pack:
+        description: "install install_time asset pack (1.8G)"
+        default: "yes"
 jobs:
   boot:
     runs-on: ubuntu-24.04-arm
@@ -35,43 +42,44 @@ jobs:
             echo "try $i boot=[$s]"
             if [ "$s" = "1" ]; then ok=1; break; fi
           done
-          echo "--- container log tail ---"
-          docker logs redroid 2>&1 | tail -25
-          [ "$ok" = "1" ] || { echo "BOOT FAILED"; exit 1; }
+          [ "$ok" = "1" ] || { echo "BOOT FAILED"; docker logs redroid 2>&1 | tail -25; exit 1; }
           timeout 10 docker exec redroid sh -c 'getprop ro.build.version.release; getprop ro.product.cpu.abilist; getprop ro.zygote'
       - name: apk
         run: |
           mkdir -p apk && cd apk
           base="https://github.com/m37374788-sys/bs-lab/releases/download/v70888"
-          for f in com.supercell.brawlstars-70888.apk config.arm64_v8a-70888.apk config.xhdpi-70888.apk config.en-70888.apk; do
-            curl -sL -O "$base/$f" || echo "fail $f"
-          done
+          abi="${{ inputs.abi }}"
+          files="com.supercell.brawlstars-70888.apk config.$abi-70888.apk config.xhdpi-70888.apk config.en-70888.apk"
+          if [ "${{ inputs.asset_pack }}" = "yes" ]; then files="$files install_time_asset_pack-70888.apk"; fi
+          for f in $files; do curl -sL -O "$base/$f" || echo "fail $f"; done
           ls -l
       - name: install and run
         run: |
-          A="timeout 180 adb -s 127.0.0.1:5555"
+          A="timeout 400 adb -s 127.0.0.1:5555"
           timeout 20 adb connect 127.0.0.1:5555
           timeout 30 adb -s 127.0.0.1:5555 wait-for-device
+          timeout 20 adb -s 127.0.0.1:5555 root
           cd apk
-          $A install-multiple --abi arm64-v8a -r -g com.supercell.brawlstars-70888.apk config.arm64_v8a-70888.apk config.xhdpi-70888.apk config.en-70888.apk 2>&1 | tail -3
+          $A install-multiple --abi ${{ inputs.abi }} -r -g *.apk 2>&1 | tail -3
           timeout 20 adb -s 127.0.0.1:5555 shell 'dumpsys package com.supercell.brawlstars | grep -E "primaryCpuAbi|versionName"'
+          timeout 20 adb -s 127.0.0.1:5555 shell 'ls /data/app/*/com.supercell.brawlstars*'
           timeout 10 adb -s 127.0.0.1:5555 logcat -c
           timeout 20 adb -s 127.0.0.1:5555 shell 'am start -n com.supercell.brawlstars/.GameApp' 2>&1 | tail -1
-          for t in 1 2 3; do
-            sleep $(( t * 15 ))
-            timeout 30 adb -s 127.0.0.1:5555 exec-out screencap -p > ../shot_$(( t * 15 )).png 2>/dev/null
-            echo "shot $(( t * 15 )) size=$(stat -c %s ../shot_$(( t * 15 )).png 2>/dev/null)"
-            echo "pid=$(timeout 10 adb -s 127.0.0.1:5555 shell pidof com.supercell.brawlstars | tr -d '\r')"
+          for t in 10 25 45 70; do
+            sleep $(( t > 10 ? 15 : 10 ))
+            timeout 30 adb -s 127.0.0.1:5555 exec-out screencap -p > ../shot_$t.png 2>/dev/null
+            echo "shot $t size=$(stat -c %s ../shot_$t.png 2>/dev/null) pid=$(timeout 10 adb -s 127.0.0.1:5555 shell pidof com.supercell.brawlstars | tr -d '\r')"
           done
       - name: logs
         if: always()
         run: |
           A="timeout 60 adb -s 127.0.0.1:5555"
-          $A logcat -d -v brief > logcat.txt 2>/dev/null || true
-          wc -l logcat.txt 2>/dev/null || true
-          grep -icE 'Fatal signal|AndroidRuntime|Exiting|houdini' logcat.txt 2>/dev/null || true
+          $A logcat -d -v threadtime > logcat.txt 2>/dev/null || true
+          wc -l logcat.txt || true
+          $A shell 'ls -l /data/tombstones' > tombstones.txt 2>&1 || true
+          mkdir -p ts && $A shell 'for f in /data/tombstones/tombstone_*; do echo "== $f"; cat $f; done' > ts/all.txt 2>&1 || true
+          wc -l ts/all.txt || true
           $A exec-out screencap -p > final.png 2>/dev/null || true
-          docker logs redroid > container.txt 2>&1 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -80,4 +88,5 @@ jobs:
             shot_*.png
             final.png
             logcat.txt
-            container.txt
+            tombstones.txt
+            ts/all.txt
