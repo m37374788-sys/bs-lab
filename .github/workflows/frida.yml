@@ -300,6 +300,18 @@ jobs:
             });
             setInterval(function(){console.log('hb');},300);
           }
+          if('${{ inputs.mode }}' == 'sk'){
+            var N={1:'exit',37:'kill',248:'exit_group',268:'tgkill',269:'tkill',2:'fork',248:'exit_group',114:'wait4',7:'setuid',20:'getpid',241:'sched_yield',175:'rt_sigreturn',67:'sigaction',126:'sigprocmask',6:'close',5:'open'};
+            var e=E('syscall'); var c=0;
+            if(e) Interceptor.attach(e,{onEnter:function(a){
+              var n=a[0].toInt32(); var nm=N[n]||'';
+              if(/^(exit|kill|tgkill|tkill|exit_group|rt_sigreturn|sigaction|sigprocmask|fork|wait4|setuid)$/.test(nm)){
+                var m=Process.findModuleByAddress(this.returnAddress);
+                console.log('SK '+n+' '+nm+' a1='+a[1]+' from '+(m?m.name+'!0x'+this.returnAddress.sub(m.base).toString(16):this.returnAddress)+' @@ '+bt(this.context));
+              } else if(c++<120){ console.log('S '+n+' '+nm); }
+            }});
+            setInterval(function(){console.log('hb');},300);
+          }
           function loghook(name, isPrint){
             var p = E(name);
             if(!p){ console.log('nohook '+name); return; }
