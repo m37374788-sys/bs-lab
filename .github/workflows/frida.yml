@@ -334,6 +334,14 @@ jobs:
             }});
             setInterval(function(){console.log('hb');},1000);
           }
+          if('${{ inputs.mode }}' == 'kk'){
+            var e=E('kill'); console.log('kill='+e);
+            if(e) Interceptor.attach(e,{onEnter:function(a){
+              var m=Process.findModuleByAddress(this.returnAddress);
+              console.log('KILL pid='+a[0]+' sig='+a[1]+' from '+(m?m.name+'!0x'+this.returnAddress.sub(m.base).toString(16):this.returnAddress)+' @@ '+bt(this.context));
+            }});
+            setInterval(function(){console.log('hb');},1000);
+          }
           function loghook(name, isPrint){
             var p = E(name);
             if(!p){ console.log('nohook '+name); return; }
