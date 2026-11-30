@@ -788,6 +788,25 @@
             });
             setInterval(function(){ L('hb'); }, 500);
           }
+          if(MODE == 'za7'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function where(a){ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }
+            L('=== za7');
+            try{ var ex=Module.enumerateExports('libart.so').filter(function(x){return /NewStringUTF/.test(x.name);});
+              L('exports '+ex.map(function(x){return x.name;}).join(','));
+              ex.forEach(function(x){ Interceptor.attach(x.address,{onEnter:function(a){
+                try{ var st=a[1].readCString(); if(st&&st.length<=4){ L('NSTR ['+st+'] from '+where(this.returnAddress)); L(' bt '+Thread.backtrace(this.context,Backtracer.FUZZY).slice(0,14).map(where).join(' < ')); } }catch(e){}
+              }}); });
+            }catch(e){ L('enum fail '+e); }
+            Java.perform(function(){
+              try{ Java.use('tlb.z').a.overload('java.lang.String').implementation=function(a){
+                L('ZACODE ['+a+']');
+                try{ L(' ZBT '+Thread.backtrace(this.context, Backtracer.FUZZY).slice(0,16).map(where).join(' < ')); }catch(e){ L(' nobt'); }
+              }; L('za ok'); }catch(e){ L('za fail '+e); }
+            });
+            setInterval(function(){ L('hb'); }, 500);
+          }
           if(MODE == 'ex'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
