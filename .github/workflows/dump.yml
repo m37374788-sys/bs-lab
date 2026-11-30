@@ -74,29 +74,25 @@ jobs:
           echo "pid=$p"
           kill -STOP $p
           n=0
-          prev=-
-          while [ $n -lt 30 ]; do
+          while [ $n -lt 14 ]; do
             n=$((n+1))
             cat /proc/$p/maps > /data/local/tmp/m_$n.txt
-            echo "iter $n lines $(wc -l < /data/local/tmp/m_$n.txt) libg $(grep -c libg.so /data/local/tmp/m_$n.txt)"
-            if grep -q libg.so /data/local/tmp/m_$n.txt; then
-              h=$(cat /data/local/tmp/m_$n.txt | md5sum)
-              if [ "$h" != "$prev" ]; then
-                prev=$h
-                i=0
-                grep libg.so /data/local/tmp/m_$n.txt > /data/local/tmp/g_$n.txt
-                while read line; do
-                  i=$((i+1))
-                  start=${line%%-*}
-                  rest=${line#*-}
-                  end=${rest%% *}
-                  dd if=/proc/$p/mem of=/data/local/tmp/x_${n}_$i.bin bs=4096 skip=$((0x$start/4096)) count=$(( (0x$end-0x$start)/4096 )) 2>/dev/null
-                  echo "dd $start $(stat -c %s /data/local/tmp/x_${n}_$i.bin)"
-                done < /data/local/tmp/g_$n.txt
-              fi
+            c=$(grep -c 'brawlstars\|libg\.so' /data/local/tmp/m_$n.txt)
+            echo "iter $n lines $(wc -l < /data/local/tmp/m_$n.txt) hits $c"
+            if [ "$c" != "0" ]; then
+              grep 'brawlstars\|libg\.so' /data/local/tmp/m_$n.txt > /data/local/tmp/g_$n.txt
+              i=0
+              while read line; do
+                i=$((i+1))
+                start=${line%%-*}
+                rest=${line#*-}
+                end=${rest%% *}
+                dd if=/proc/$p/mem of=/data/local/tmp/x_${n}_$i.bin bs=4096 skip=$((0x$start/4096)) count=$(( (0x$end-0x$start)/4096 )) 2>/dev/null
+              done < /data/local/tmp/g_$n.txt
+              echo "dumped $i segs"
             fi
             kill -CONT $p || break
-            sleep 0.005
+            sleep 0.002
             kill -STOP $p || break
           done
           kill -9 $p
