@@ -832,6 +832,36 @@
             var iv=setInterval(function(){ if(install()) clearInterval(iv); }, 50);
             setInterval(function(){ L('hb'); }, 500);
           }
+          if(MODE == 'na3'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function where(a){ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }
+            L('=== na3');
+            Java.perform(function(){
+              try{
+                L('vm props: '+Object.getOwnPropertyNames(Java.vm).join(','));
+                var vm=Java.vm.handle;
+                L('vm='+vm);
+                var vtbl=vm.readPointer();
+                var getEnv=new NativeFunction(vtbl.add(6*4).readPointer(),'int',['pointer','pointer','int']);
+                var envp=Memory.alloc(4);
+                var rc=getEnv(vm,envp,0x10006);
+                var env=envp.readPointer();
+                L('rc='+rc+' env='+env);
+                if(rc!=0 || !env) return;
+                var tbl=env.readPointer();
+                L('nstr='+tbl.add(167*4).readPointer());
+                [167,168].forEach(function(i){
+                  var fn=tbl.add(i*4).readPointer();
+                  Interceptor.attach(fn,{onEnter:function(a){
+                    try{ var st=a[1].readCString(); if(st&&st.length<=4){ L('NSTR['+i+'] ['+st+'] from '+where(this.returnAddress)); L(' bt '+Thread.backtrace(this.context,Backtracer.FUZZY).slice(0,14).map(where).join(' < ')); } }catch(e){}
+                  }});
+                });
+                L('installed');
+              }catch(e){ L('fail '+e); }
+            });
+            setInterval(function(){ L('hb'); }, 500);
+          }
           if(MODE == 'ex'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
