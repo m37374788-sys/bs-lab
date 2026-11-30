@@ -152,6 +152,18 @@ jobs:
               }});
             });
           }
+          if('${{ inputs.mode }}' == 'dbg'){
+            var n0 = 0;
+            ['__android_log_write','__android_log_print','__android_log_buf_write','fopen','open','exit','abort'].forEach(function(n){
+              var e = E(n); if(!e){ console.log('nohook '+n); return; }
+              Interceptor.attach(e, { onEnter: function(a){ if(n0++ > 60) return;
+                var s = n.indexOf('log')>=0 ? (sx(a[1])+' | '+sx(a[2])).slice(0,120) : sx(a[1]);
+                console.log('CALL '+n+' '+s+' @@ '+bt(this.context));
+              }});
+              console.log('attached '+n);
+            });
+            setInterval(function(){ console.log('hb '+n0); }, 1000);
+          }
           function loghook(name, isPrint){
             var p = E(name);
             if(!p){ console.log('nohook '+name); return; }
