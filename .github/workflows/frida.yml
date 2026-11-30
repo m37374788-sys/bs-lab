@@ -101,18 +101,28 @@ jobs:
             cp /tmp/psal.txt ../out/psal.txt
           elif [ '${{ inputs.mode }}' = 'dg' ]; then
             set +e
+            cat > /tmp/dgs.sh <<'EOS'
+#!/system/bin/sh
+P=$(pidof com.supercell.brawlstars)
+echo "pid=$P"
+sleep 6
+kill -3 $P
+sleep 3
+for t in /proc/$P/task/*; do
+  echo "=== $t"
+  echo "comm: $(cat $t/comm 2>/dev/null)"
+  echo "wchan: $(cat $t/wchan 2>/dev/null)"
+  echo "syscall: $(cat $t/syscall 2>/dev/null)"
+  awk '{print "state=" $3 " utime=" $14 " stime=" $15}' $t/stat 2>/dev/null
+done
+echo "=== alive: $(pidof com.supercell.brawlstars)"
+EOS
+            $A push /tmp/dgs.sh /data/local/tmp/dgs.sh >/dev/null 2>&1
+            $A shell 'chmod 755 /data/local/tmp/dgs.sh'
             $A shell 'am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' > /tmp/frida.out 2>&1 &
-            sleep 6
-            P=$($A shell 'pidof com.supercell.brawlstars' | tr -d '\r')
-            echo "pid=$P" >> /tmp/dg.log
-            $A shell "debuggerd -b $P" >> /tmp/dg.log 2>&1 || true
-            sleep 2
-            P=$($A shell 'pidof com.supercell.brawlstars' | tr -d '\r')
-            $A shell "debuggerd -b $P" >> /tmp/dg.log 2>&1 || true
-            sleep 4
-            P=$($A shell 'pidof com.supercell.brawlstars' | tr -d '\r')
-            $A shell "cat /proc/$P/task/*/comm 2>/dev/null > /data/local/tmp/comm.txt; cat /data/local/tmp/comm.txt" >> /tmp/dg.log 2>&1 || true
+            $A shell 'sh /data/local/tmp/dgs.sh' > /tmp/dg.log 2>&1 || true
             cp /tmp/dg.log ../out/dg.txt || true
+            for f in $($A shell 'ls -t /data/anr/anr_* 2>/dev/null | head -2' | tr -d '\r'); do $A pull "$f" ../out/ >/dev/null 2>&1; done
             set -e
           elif [ '${{ inputs.mode }}' = 'st2' ]; then
             Z=$($A shell 'pidof zygote_secondary || pidof zygote64 || pidof zygote' | tr -d '\r')
