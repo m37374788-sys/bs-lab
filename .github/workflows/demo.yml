@@ -1,0 +1,58 @@
+name: demo-overlay
+on:
+  workflow_dispatch:
+jobs:
+  demo:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq android-tools-adb curl
+      - name: binder
+        run: |
+          sudo modprobe binder_linux
+          sudo mkdir -p /dev/binderfs
+          sudo mount -t binder binder /dev/binderfs
+      - name: redroid
+        run: |
+          docker pull redroid/redroid:14.0.0-latest
+          docker run -d --name redroid --privileged \
+            -v /dev/binderfs:/dev/binderfs \
+            -p 127.0.0.1:5555:5555 --memory 4g \
+            redroid/redroid:14.0.0-latest \
+            androidboot.redroid_gpu_mode=guest \
+            androidboot.redroid_width=1280 androidboot.redroid_height=720 \
+            androidboot.redroid_dpi=240 androidboot.use_memfd=true
+          for i in $(seq 1 50); do
+            sleep 3
+            s=$(timeout 10 docker exec redroid getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+            [ "$s" = "1" ] && break
+          done
+          [ "$(timeout 10 docker exec redroid getprop sys.boot_completed | tr -d '\r')" = "1" ] || exit 1
+      - name: run
+        run: |
+          A="timeout 300 adb -s 127.0.0.1:5555"
+          timeout 20 adb connect 127.0.0.1:5555
+          timeout 30 adb -s 127.0.0.1:5555 wait-for-device
+          adb -s 127.0.0.1:5555 root || true
+          sleep 5
+          curl -sL -o demo.apk https://dl.weak-elm.boxd.sh/demo.apk
+          $A install -r -g demo.apk 2>&1 | tail -2
+          $A shell pm grant com.bsmod.demo android.permission.SYSTEM_ALERT_WINDOW || true
+          $A logcat -c
+          $A shell am start -n com.bsmod.demo/.MainActivity 2>&1 | tail -1
+          sleep 8
+          $A exec-out screencap -p > shot1.png || true
+          $A shell 'input tap 1180 40'
+          sleep 3
+          $A exec-out screencap -p > shot2.png || true
+          $A logcat -d -v threadtime > logcat.txt 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo
+          path: |
+            shot1.png
+            shot2.png
+            logcat.txt
