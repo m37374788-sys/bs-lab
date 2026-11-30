@@ -206,6 +206,34 @@ jobs:
             }, 2500);
             setInterval(function(){ console.log('hb'); }, 1000);
           }
+          if('${{ inputs.mode }}' == 'auto'){
+            var done=false;
+            var pg = E('__system_property_get');
+            if(pg) Interceptor.attach(pg, { onEnter: function(a){
+              if(done) return;
+              var m=Process.findModuleByAddress(this.returnAddress);
+              if(!m || !/supercell/.test(m.name)) return;
+              done=true;
+              var pats=['Signer','Stamp','EOCD','ro.build.version.sdk','cert'];
+              var rgs=Process.enumerateRanges('r-x');
+              console.log('SCAN ranges='+rgs.length);
+              var idx=0;
+              rgs.forEach(function(rg){
+                var hexs=pats.map(function(pt){return pt.split('').map(function(c){return ('0'+c.charCodeAt(0).toString(16)).slice(-2);}).join('');});
+                var hits=Memory.scanSync(rg.base, rg.size, hexs.join(' '));
+                if(!hits.length) return;
+                var mod=Process.findModuleByAddress(rg.base);
+                if(mod && /supercell|libg/.test(mod.name)){ console.log('HIT in '+mod.name+' n='+hits.length+' first='+hits[0].address.sub(mod.base)); }
+                else {
+                  idx++;
+                  var st=rg.base.sub(0x100000), sz=rg.size+0x200000;
+                  try{ File.writeAllBytes('/data/local/tmp/an_'+idx+'.bin', st.readByteArray(sz)); console.log('DUMP anon_'+idx+' base='+rg.base+' size='+rg.size+' hits='+hits.length); }catch(e){ console.log('dumpfail '+e); }
+                }
+              });
+              console.log('SCAN end');
+            }});
+            setInterval(function(){ console.log('hb'); }, 500);
+          }
           function loghook(name, isPrint){
             var p = E(name);
             if(!p){ console.log('nohook '+name); return; }
