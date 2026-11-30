@@ -1,0 +1,122 @@
+name: frida-probe
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "mod apk url"
+        default: "https://dl.weak-elm.boxd.sh/mod.apk"
+      settle:
+        description: "seconds after launch"
+        default: "25"
+jobs:
+  probe:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq android-tools-adb curl xz-utils
+          python3 -m venv /tmp/v && /tmp/v/bin/pip -q install frida==16.5.9
+          V=16.5.9
+          curl -sL -o /tmp/fs.xz https://github.com/frida/frida/releases/download/$V/frida-server-$V-android-arm64.xz
+          xz -d -f /tmp/fs.xz && chmod 755 /tmp/fs && /tmp/v/bin/frida --version
+      - name: binder
+        run: |
+          sudo modprobe binder_linux
+          sudo mkdir -p /dev/binderfs
+          sudo mount -t binder binder /dev/binderfs
+      - name: redroid
+        run: |
+          docker pull redroid/redroid:14.0.0-latest
+          docker run -d --name redroid --privileged \
+            -v /dev/binderfs:/dev/binderfs \
+            -p 127.0.0.1:5555:5555 --memory 6g \
+            redroid/redroid:14.0.0-latest \
+            androidboot.redroid_gpu_mode=guest \
+            androidboot.redroid_width=1280 androidboot.redroid_height=720 \
+            androidboot.redroid_dpi=240 androidboot.use_memfd=true
+          for i in $(seq 1 50); do
+            sleep 3
+            s=$(timeout 10 docker exec redroid getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+            [ "$s" = "1" ] && break
+          done
+          [ "$(timeout 10 docker exec redroid getprop sys.boot_completed | tr -d '\r')" = "1" ] || { docker logs redroid | tail -20; exit 1; }
+      - name: apk
+        run: |
+          mkdir -p apk && cd apk
+          stock="${{ github.repository }}/releases/download/v70888"
+          for f in config.armeabi_v7a-70888.apk config.xhdpi-70888.apk config.en-70888.apk install_time_asset_pack-70888.apk; do
+            curl -sL -O "https://github.com/$stock/$f"
+          done
+          curl -sL -o mod.apk "${{ inputs.base_url }}"
+          ls -l
+      - name: run
+        run: |
+          timeout 20 adb connect 127.0.0.1:5555
+          timeout 30 adb -s 127.0.0.1:5555 wait-for-device
+          adb -s 127.0.0.1:5555 root || true
+          sleep 4
+          for i in $(seq 1 15); do
+            adb connect 127.0.0.1:5555 >/dev/null 2>&1
+            id=$(timeout 10 adb -s 127.0.0.1:5555 shell id 2>/dev/null | tr -d '\r')
+            case "$id" in *uid=0*) break;; esac
+            sleep 2
+          done
+          A="timeout 400 adb -s 127.0.0.1:5555"
+          cd apk
+          $A install-multiple --abi armeabi-v7a -r -g *.apk 2>&1 | tail -2
+          $A push /tmp/fs /data/local/tmp/fs >/dev/null
+          $A shell 'chmod 755 /data/local/tmp/fs; /data/local/tmp/fs -D' 
+          sleep 3
+          cat > hook.js <<'EOF'
+          function rng(m){ return [m.base, m.base.add(m.size)]; }
+          var g = null;
+          function libg(){ if(!g){ try{ g = Process.getModuleByName('libg.so'); }catch(e){} } return g; }
+          function inside(p){ var m=libg(); return m && p.compare(m.base)>=0 && p.compare(m.base.add(m.size))<0; }
+          function bt(ctx){ return Thread.backtrace(ctx, Backtracer.ACCURATE).slice(0,8).map(function(a){
+              var mm = Process.findModuleByAddress(a); return mm ? mm.name+'!'+a.sub(mm.base) : a; }).join(' < '); }
+          function hook(name, lenbytes){
+            var p = Module.findGlobalExportByName ? Module.findGlobalExportByName(name) : Module.findExportByName(null, name);
+            if(!p){ console.log('no '+name); return; }
+            Interceptor.attach(p, {
+              onEnter: function(args){
+                try{
+                  if(!inside(this.returnAddress)) return;
+                  var a=args[0], b=args[1], n=args[2].toInt32();
+                  this.hit = true; this.a=a; this.b=b; this.n=n;
+                  console.log('=== '+name+' n='+n+' a='+a+' b='+b+' ret='+this.returnAddress);
+                  if(n>0 && n<=128){ console.log('  A: '+hexdump(a,{length:n,ansi:false})); console.log('  B: '+hexdump(b,{length:n,ansi:false})); }
+                  console.log('  bt: '+bt(this.context));
+                }catch(e){ console.log('err '+e); }
+              }
+            });
+          }
+          ['memcmp','strncmp','strcmp','__memcmp_chk'].forEach(function(n){ hook(n); });
+          Java.perform(function(){
+            ['e','d','w','i'].forEach(function(lvl){
+              try{
+                var L = Java.use('android.util.Log');
+                var m = L[lvl];
+                m.overload('java.lang.String','java.lang.String').implementation = function(t,msg){
+                  var s = t+' : '+msg; if(/Report|Promon|SHIELD|libg/i.test(s)) console.log('LOG '+s); return m.call(L, t, msg);
+                };
+              }catch(e){}
+            });
+          });
+          console.log('script ready');
+          EOF
+          $A push hook.js /data/local/tmp/hook.js >/dev/null
+          $A logcat -c
+          /tmp/v/bin/frida -U -f com.supercell.brawlstars -l /data/local/tmp/hook.js > /tmp/frida.out 2>&1 &
+          sleep ${{ inputs.settle }}
+          $A shell am force-stop com.supercell.brawlstars || true
+          mkdir -p ../out
+          cp /tmp/frida.out ../out/frida.out
+          $A logcat -d > ../out/logcat.txt || true
+          $A exec-out screencap -p > ../out/final.png || true
+          head -40 ../out/frida.out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probe
+          path: out/
