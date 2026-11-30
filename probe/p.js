@@ -719,6 +719,31 @@
             }});
             setInterval(function(){ L('hb'); }, 500);
           }
+          if(MODE == 'ck4'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function where(a){ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }
+            function hx(p,n){ try{ return Array.from(new Uint8Array(p.readByteArray(Math.min(n,64)))).map(function(x){return('0'+x.toString(16)).slice(-2);}).join(''); }catch(e){ return 'err'; } }
+            L('=== ck4');
+            var e=E('abort');
+            if(e) Interceptor.attach(e,{onEnter:function(a){
+              var ra=this.returnAddress; var mm=Process.findModuleByAddress(ra);
+              var off = mm && /libsupercell/.test(mm.name) ? ra.sub(mm.base).toInt32() : -1;
+              if(off!==0x1f85b7) return;
+              var m=mm;
+              var gA=m.base.add(0x4b30d8), gB=m.base.add(0x4b30da);
+              L('TABLE gA='+gA+' valA(raw u32)='+gA.readU32().toString(16)+' gB valB(raw u32)='+gB.readU32().toString(16));
+              var pA=ptr(gA.readU32()), pB=ptr(gB.readU32());
+              L(' ptrA='+pA+' -> '+where(pA));
+              L(' ptrB='+pB+' -> '+where(pB));
+              try{ L(' A mem: '+hx(pA,48)); }catch(x){ L(' A mem err'); }
+              try{ L(' B mem: '+hx(pB,48)); }catch(x){ L(' B mem err'); }
+              try{ var t=pA.sub(0x20); L(' A-0x20: '+hx(t,0x60)); }catch(x){}
+              try{ L(' act='+m.base.add(0x1f860c).readU32()+' exp='+m.base.add(0x1f8614).readU32()); }catch(x){}
+              try{ L(' vals: '+hx(gA,8)+' / '+hx(gB,8)); }catch(x){}
+            }});
+            setInterval(function(){ L('hb'); }, 500);
+          }
           if(MODE == 'ex'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
