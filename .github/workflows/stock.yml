@@ -1,0 +1,75 @@
+name: stock-boot
+on:
+  workflow_dispatch:
+jobs:
+  boot:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq android-tools-adb curl unzip
+          adb version | head -2
+      - name: binder
+        run: |
+          sudo modprobe binder_linux
+          sudo mkdir -p /dev/binderfs
+          sudo mount -t binder binder /dev/binderfs
+          ls -l /dev/binderfs | head -3
+      - name: redroid
+        run: |
+          docker pull redroid/redroid:14.0.0-latest
+          docker run -d --name r --privileged \
+            -p 127.0.0.1:5555:5555 \
+            -v /dev/binderfs:/dev/binderfs \
+            --memory 6g \
+            redroid/redroid:14.0.0-latest \
+            androidboot.redroid_gpu_mode=guest \
+            androidboot.redroid_width=1280 androidboot.redroid_height=720 \
+            androidboot.redroid_dpi=240 androidboot.use_memfd=true
+          for i in $(seq 1 60); do
+            sleep 3
+            s=$(adb connect 127.0.0.1:5555 >/dev/null 2>&1; adb -s 127.0.0.1:5555 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+            echo "try $i boot=[$s]"
+            [ "$s" = "1" ] && break
+          done
+          adb -s 127.0.0.1:5555 shell 'getprop ro.build.version.release; getprop ro.product.cpu.abilist; getprop ro.zygote'
+      - name: apk
+        run: |
+          mkdir -p apk && cd apk
+          base="https://github.com/m37374788-sys/bs-lab/releases/download/v70888"
+          for f in com.supercell.brawlstars-70888.apk config.arm64_v8a-70888.apk config.xhdpi-70888.apk config.en-70888.apk config.armeabi_v7a-70888.apk; do
+            curl -sL -O "$base/$f" || echo "fail $f"
+          done
+          ls -l
+      - name: install and run
+        run: |
+          cd apk
+          adb -s 127.0.0.1:5557 shell true 2>/dev/null
+          A="adb -s 127.0.0.1:5555"
+          $A install-multiple --abi arm64-v8a -r -g com.supercell.brawlstars-70888.apk config.arm64_v8a-70888.apk config.xhdpi-70888.apk config.en-70888.apk 2>&1 | tail -3
+          $A shell 'dumpsys package com.supercell.brawlstars | grep -E "primaryCpuAbi|versionName"'
+          $A logcat -c
+          $A shell 'am start -n com.supercell.brawlstars/.GameApp' 2>&1 | tail -1
+          for t in 5 15 30 50; do sleep $((t - ${prev:-0})); prev=$t; $A exec-out screencap -p > ../shot_$t.png 2>/dev/null; echo "shot $t"; done
+          $A shell 'pidof com.supercell.brawlstars'
+      - name: logs
+        if: always()
+        run: |
+          A="adb -s 127.0.0.1:5555"
+          $A logcat -d -v brief > logcat.txt 2>/dev/null || true
+          $A shell 'ls /data/tombstones' > tombstones.txt 2>/dev/null || true
+          $A exec-out screencap -p > final.png 2>/dev/null || true
+          grep -icE 'Fatal signal|AndroidRuntime|Exiting' logcat.txt || true
+          docker logs r > container.txt 2>&1 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stock
+          path: |
+            shot_*.png
+            final.png
+            logcat.txt
+            container.txt
+            tombstones.txt
