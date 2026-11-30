@@ -279,14 +279,13 @@ jobs:
               if(!m||!/supercell/.test(m.name)) return;
               done=true;
               var f=null;
-              try{ f=new File('/data/local/tmp/sc_dump.bin','wb'); }catch(e){ console.log('open fail '+e); return; }
+              try{ f=new File('/data/data/com.supercell.brawlstars/cache/sc_dump.bin','wb'); }catch(e){ console.log('open fail '+e); return; }
               var start=m.base.add(0x1e0000), total=0x40000, cur=0, chunk=0x8000;
               while(cur<total){
                 try{ f.write(start.add(cur).readByteArray(Math.min(chunk,total-cur))); }catch(e){ console.log('wr fail at '+cur); break; }
                 cur+=chunk;
               }
               try{ f.flush(); f.close(); }catch(e){ console.log('close fail '+e); }
-              console.log('DUMPED '+cur+' of '+total+' base='+m.base);
               console.log('DUMPED '+cur+' of '+total+' base='+m.base);
             }});
             setInterval(function(){console.log('hb');},500);
@@ -330,6 +329,7 @@ jobs:
           $A shell 'logcat -b crash -d' > ../out/crash.txt || true
           $A shell 'ls -lt /data/tombstones 2>/dev/null | head -5' > ../out/tomb.txt || true
           $A shell 'dmesg | tail -30' > ../out/dmesg.txt || true
+          $A pull /data/data/com.supercell.brawlstars/cache/sc_dump.bin ../out/ >/dev/null 2>&1 || true
           for f in $($A shell 'ls /data/local/tmp/an_*.bin 2>/dev/null' | tr -d '\r'); do $A pull "$f" ../out/ >/dev/null 2>&1; done
           $A shell 'logcat -b events -d | grep -i "am_proc_died\|am_crash\|am_kill" | tail -10' > ../out/events.txt || true
           $A exec-out screencap -p > ../out/final.png || true
