@@ -87,6 +87,12 @@ jobs:
           $A logcat -c
           if [ '${{ inputs.mode }}' = 'st' ]; then
             $A shell 'strace -f -tt -o /data/local/tmp/st.txt -e trace=kill,tgkill,tkill,exit_group,exit,execve am start -n com.supercell.brawlstars/com.supercell.titan.GameApp' > /tmp/frida.out 2>&1 &
+          elif [ '${{ inputs.mode }}' = 'st2' ]; then
+            Z=$($A shell 'pidof zygote_secondary || pidof zygote64 || pidof zygote' | tr -d '\r')
+            echo "zygote=$Z"
+            $A shell "nohup strace -f -tt -o /data/local/tmp/st2.txt -e trace=kill,tgkill,tkill,exit_group -p $Z >/data/local/tmp/st2.err 2>&1 &"
+            sleep 2
+            $A shell 'am start -n com.supercell.brawlstars/com.supercell.titan.GameApp' > /tmp/frida.out 2>&1 &
           else
             /tmp/v/bin/frida -U -f com.supercell.brawlstars -l hook.js > /tmp/frida.out 2>&1 &
           fi
@@ -108,7 +114,7 @@ jobs:
           $A shell 'dmesg | tail -30' > ../out/dmesg.txt || true
           $A pull /data/data/com.supercell.brawlstars/cache/sc_dump.bin ../out/ >/dev/null 2>&1 || true
           $A pull /data/data/com.supercell.brawlstars/cache/hook.log ../out/ >/dev/null 2>&1 || true
-          $A shell 'cat /data/local/tmp/st.txt' > ../out/st.txt 2>&1 || true
+          $A shell 'cat /data/local/tmp/st.txt /data/local/tmp/st2.txt /data/local/tmp/st2.err' > ../out/st.txt 2>&1 || true
           for f in $($A shell 'ls /data/local/tmp/an_*.bin 2>/dev/null' | tr -d '\r'); do $A pull "$f" ../out/ >/dev/null 2>&1; done
           $A shell 'logcat -b events -d | grep -i "am_proc_died\|am_crash\|am_kill" | tail -10' > ../out/events.txt || true
           $A exec-out screencap -p > ../out/final.png || true
