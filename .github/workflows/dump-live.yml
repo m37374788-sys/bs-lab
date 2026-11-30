@@ -75,20 +75,23 @@ jobs:
             start=\${line%%-*}
             rest=\${line#*-}
             end=\${rest%% *}
-            dd if=/proc/\$p/mem of=/data/local/tmp/x_\$i.bin bs=4096 skip=\$((0x\$start/4096)) count=\$(( (0x\$end-0x\$start)/4096 )) 2>/dev/null
-            echo "seg \$i \$start $(stat -c %s /data/local/tmp/x_\$i.bin)"
+            dd if=/proc/\$p/mem of=/data/local/tmp/x_\$i.bin bs=4096 skip=\$((0x\$start/4096)) count=\$(( (0x\$end-0x\$start)/4096 )) 2>>/data/local/tmp/dd.err
+            if [ ! -s /data/local/tmp/x_\$i.bin ]; then
+              dd if=/proc/\$p/mem of=/data/local/tmp/x_\$i.bin bs=1 skip=\$((0x\$start)) count=\$((0x\$end-0x\$start)) 2>>/data/local/tmp/dd.err
+            fi
+            echo "seg \$i \$start size \$(stat -c %s /data/local/tmp/x_\$i.bin)"
           done < /data/local/tmp/g.txt
           echo done > /data/local/tmp/done
           EOF
           $A push d.sh /data/local/tmp/d.sh
-          $A shell 'chmod 777 /data/local/tmp/d.sh; rm -f /data/local/tmp/x_*.bin /data/local/tmp/done'
+          $A shell 'chmod 777 /data/local/tmp/d.sh; rm -f /data/local/tmp/x_*.bin /data/local/tmp/done /data/local/tmp/dd.err'
           $A shell 'nohup sh /data/local/tmp/d.sh >/dev/null 2>&1 &'
           for i in $(seq 1 30); do
             d=$($A shell 'cat /data/local/tmp/done 2>/dev/null' | tr -d '\r')
             [ "$d" = "done" ] && break
             sleep 4
           done
-          $A shell 'cat /data/local/tmp/dbg.txt; ls -l /data/local/tmp/*.bin | head -3'
+          $A shell 'head -5 /data/local/tmp/dd.err; cat /data/local/tmp/dbg.txt | tail -8'
           mkdir -p ../out
           $A pull /data/local/tmp/pid.maps ../out/ >/dev/null 2>&1
           $A pull /data/local/tmp/g.txt ../out/ >/dev/null 2>&1
