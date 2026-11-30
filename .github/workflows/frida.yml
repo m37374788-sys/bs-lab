@@ -127,6 +127,26 @@ jobs:
               } catch(e){}
             }, 250);
           }
+          if('${{ inputs.mode }}' == 'exit'){
+            ['exit','_exit','abort','__cxa_throw','android_set_abort_message'].forEach(function(n){
+              var e = Module.findGlobalExportByName(n); if(!e) return;
+              Interceptor.attach(e, { onEnter: function(a){
+                console.log('EXIT '+n+' arg='+a[0]+' caller='+this.returnAddress.sub(Process.findModuleByAddress(this.returnAddress)?Process.findModuleByAddress(this.returnAddress).base:ptr(0))+' bt='+bt(this.context));
+              }});
+            });
+          }
+          if('${{ inputs.mode }}' == 'open'){
+            var oc = 0;
+            ['open','openat','fopen','stat','access'].forEach(function(n){
+              var e = Module.findGlobalExportByName(n); if(!e) return;
+              Interceptor.attach(e, { onEnter: function(a){
+                var i = (n=='openat'||n=='fopen') ? 1 : 0;
+                var s1 = sx(a[i]); if(!/\.apk|\.dat|\.ecc|libg|\.so$/.test(s1)) return;
+                if(oc++ > 120) return;
+                console.log('OPEN '+n+' '+s1+' @@ '+bt(this.context));
+              }});
+            });
+          }
           function loghook(name, isPrint){
             var p = null, tries = 0;
             var t = setInterval(function(){
