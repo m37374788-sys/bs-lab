@@ -81,7 +81,7 @@ jobs:
           sleep 6
           $A shell 'cat /data/local/tmp/fs.log; netstat -ltn 2>/dev/null | grep 27042' || true
           printf "var MODE = '%s';\n" '${{ inputs.mode }}' > hook.js
-          cat probe/p.js >> hook.js
+          cat ../probe/p.js >> hook.js
           $A push hook.js /data/local/tmp/hook.js >/dev/null
           $A logcat -c
           /tmp/v/bin/frida -U -f com.supercell.brawlstars -l hook.js > /tmp/frida.out 2>&1 &
