@@ -74,12 +74,12 @@ jobs:
           echo "pid=$p t0=$(date +%s%N)"
           kill -STOP $p
           n=0
-          while [ $n -lt 44 ]; do
+          while [ $n -lt 22 ]; do
             n=$((n+1))
             kill -CONT $p || break
             sleep 0.001
             kill -STOP $p || break
-            if [ $n -ge 3 ]; then
+            if true; then
               grep 'brawlstars\|libg\.so' /proc/$p/maps > /data/local/tmp/g_$n.txt 2>/dev/null
               i=0
               while read line; do
