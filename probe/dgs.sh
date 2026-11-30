@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# wait for the app, then dump all threads ~8.5s and ~9.3s after launch
+# wait for the app, then dump all threads ~6s and ~8s after launch (no signals)
 i=0
 P=
 while [ $i -lt 60 ]; do
@@ -10,21 +10,17 @@ while [ $i -lt 60 ]; do
 done
 echo "pid=$P after $i"
 [ -z "$P" ] && exit 0
-sleep 8.5
-kill -3 $P 2>/dev/null
-sleep 0.8
 dump() {
-  echo "--- dump $1 uptime=$(cat /proc/$P/stat 2>/dev/null | awk '{print $22}')"
-  for t in /proc/$P/task/*; do
-    echo "=== ${t##*/}"
-    echo "comm: $(cat $t/comm 2>/dev/null)"
-    echo "wchan: $(cat $t/wchan 2>/dev/null)"
-    echo "syscall: $(cat $t/syscall 2>/dev/null)"
+  echo "--- dump $1 at $(date +%H:%M:%S)"
+  for t in /proc/$P/task/* ; do
+    n=${t##*/}
+    echo "=== tid=$n comm=$(cat $t/comm 2>/dev/null) wchan=$(cat $t/wchan 2>/dev/null) syscall=$(cat $t/syscall 2>/dev/null | cut -d' ' -f1) state=$(awk '{print $3}' $t/stat 2>/dev/null)"
   done
 }
+sleep 6
 dump A
-sleep 0.8
+sleep 2
 dump B
-sleep 1.5
-dump C
+sleep 0.5
+for t in /proc/$P/task/*; do echo "T $t $(cat $t/comm 2>/dev/null)"; done
 echo "=== alive: $(pidof com.supercell.brawlstars)"
