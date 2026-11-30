@@ -319,6 +319,30 @@
             }, 20);
             setInterval(function(){ L('hb'); }, 300);
           }
+          if(MODE == 'tk2'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function where(a){ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }
+            function comm(tid){ try{ var f=new File('/proc/self/task/'+tid+'/comm','r'); var s=f.readLine(); f.close(); return s; }catch(e){ return '?'; } }
+            L('=== tk2');
+            var iv=setInterval(function(){
+              var m=Process.findModuleByName('libsupercell_brawlstars.so');
+              if(!m) return;
+              clearInterval(iv);
+              L('mod '+m.base+' self='+Process.getCurrentThreadId()+' comm='+comm(Process.getCurrentThreadId()));
+              Interceptor.attach(m.base.add(0x34be72),{onEnter:function(a){
+                var tg=a[0].toInt32(), td=a[1].toInt32(), sg=a[2].toInt32();
+                L('TK tgid='+tg+' tid='+td+' sig='+sg+' self='+Process.getCurrentThreadId()+' comm_self='+comm(Process.getCurrentThreadId())+' comm_tgt='+comm(td));
+                L('TK bt '+Thread.backtrace(this.context, Backtracer.FUZZY).map(where).join(' < '));
+              },onLeave:function(r){ L('TK ret '+r); }});
+              L('hooked');
+            }, 2);
+            ['tgkill','kill','exit_group'].forEach(function(n){
+              var e=E(n); if(!e) return;
+              Interceptor.attach(e,{onEnter:function(a){ L('LIB '+n+' a0='+a[0]+' a1='+a[1]+' a2='+a[2]+' from '+where(this.returnAddress)); }});
+            });
+            setInterval(function(){ L('hb'); }, 300);
+          }
           if(MODE == 'ex'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }

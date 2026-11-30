@@ -85,7 +85,11 @@ jobs:
           cat ../probe/p.js >> hook.js
           $A push hook.js /data/local/tmp/hook.js >/dev/null
           $A logcat -c
-          /tmp/v/bin/frida -U -f com.supercell.brawlstars -l hook.js > /tmp/frida.out 2>&1 &
+          if [ '${{ inputs.mode }}' = 'st' ]; then
+            $A shell 'strace -f -tt -o /data/local/tmp/st.txt -e trace=kill,tgkill,tkill,exit_group,exit,execve am start -n com.supercell.brawlstars/com.supercell.titan.GameApp' > /tmp/frida.out 2>&1 &
+          else
+            /tmp/v/bin/frida -U -f com.supercell.brawlstars -l hook.js > /tmp/frida.out 2>&1 &
+          fi
           for k in 1 2 3 5; do sleep 1; $A shell "ps -A | grep -i brawl" > ../out/ps$k.txt 2>&1 || true; done
           $A shell 'command -v strace; command -v toybox; ls /system/bin | grep -i -E "strace|gdb|ll?db"' > ../out/tools.txt 2>&1 || true
           for k in 20 40 60; do
@@ -104,6 +108,7 @@ jobs:
           $A shell 'dmesg | tail -30' > ../out/dmesg.txt || true
           $A pull /data/data/com.supercell.brawlstars/cache/sc_dump.bin ../out/ >/dev/null 2>&1 || true
           $A pull /data/data/com.supercell.brawlstars/cache/hook.log ../out/ >/dev/null 2>&1 || true
+          $A shell 'cat /data/local/tmp/st.txt' > ../out/st.txt 2>&1 || true
           for f in $($A shell 'ls /data/local/tmp/an_*.bin 2>/dev/null' | tr -d '\r'); do $A pull "$f" ../out/ >/dev/null 2>&1; done
           $A shell 'logcat -b events -d | grep -i "am_proc_died\|am_crash\|am_kill" | tail -10' > ../out/events.txt || true
           $A exec-out screencap -p > ../out/final.png || true
