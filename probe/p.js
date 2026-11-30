@@ -1,0 +1,330 @@
+          setInterval(function(){ if(Process.findModuleByName && Process.findModuleByName('libg.so')) console.log('alive'); }, 5000);
+          var ranges = [];
+          function refresh(){ ranges=[]; Process.enumerateModules().forEach(function(m){
+            if(/libg\.so|libsupercell_brawlstars\.so/.test(m.name)) ranges.push([m.base, m.base.add(m.size), m.name]); }); }
+          setInterval(refresh, 1000); refresh();
+          function inside(p){ for(var i=0;i<ranges.length;i++){ if(p.compare(ranges[i][0])>=0 && p.compare(ranges[i][1])<0) return ranges[i][2]; } return null; }
+          function bt(ctx){ try { return Thread.backtrace(ctx, Backtracer.ACCURATE).slice(0,6).map(function(x){
+            var mm = Process.findModuleByAddress(x); return mm ? mm.name+'!'+x.sub(mm.base) : x; }).join(' < '); } catch(e){ return '?'; } }
+          function E(n){ try{ var p = Module.findGlobalExportByName(n); if(p) return p; }catch(e){}
+            try{ return Module.load('liblog.so').findExportByName(n); }catch(e){}
+            try{ return Module.load('libc.so').findExportByName(n); }catch(e){}
+            try{ return Module.load('libart.so').findExportByName(n); }catch(e){}
+            return null; }
+          function sx(p){ try { return p.readCString(); } catch(e){ return p.toString(); } }
+          var cnt = 0;
+          if(MODE == 'mem'){
+            Interceptor.attach(E('memcmp'), { onEnter: function(a){
+              if(a[2].toInt32() !== 32) return;
+              var m = inside(this.returnAddress); if(!m) return;
+              if(cnt++ > 40) return;
+              console.log('MEM32 in='+m+' bt='+bt(this.context));
+              try{ console.log('  A '+Array.from(new Uint8Array(a[0].readByteArray(32))).map(function(x){return ('0'+x.toString(16)).slice(-2);}).join('')+'  B '+Array.from(new Uint8Array(a[1].readByteArray(32))).map(function(x){return ('0'+x.toString(16)).slice(-2);}).join('')); }catch(e){}
+            }});
+          }
+          if(MODE == 'java'){
+            var done = {};
+            var jt = setInterval(function(){
+              try {
+                Java.perform(function(){
+                  ['tlb.z','tlb.A','tlb.ar','tlb.i'].forEach(function(cn){
+                    if(done[cn]) return;
+                    var C; try { C = Java.use(cn); } catch(e){ if(!done['x'+cn]){ console.log('nojava '+cn+' '+e); done['x'+cn]=1; } return; }
+                    done[cn] = 1;
+                    C.class.getDeclaredMethods().forEach(function(mm){
+                      var nm = mm.getName();
+                      try {
+                        C[nm].overloads.forEach(function(ov){
+                          ov.implementation = function(){
+                            var ret = ov.apply(this, arguments);
+                            console.log('J '+cn+'.'+nm+' args='+Array.prototype.join.call(arguments,',')+' ret='+ret+' @@ '+bt(this.context));
+                            return ret;
+                          };
+                        });
+                      } catch(e){}
+                    });
+                  });
+                  if(done['tlb.z'] && done['tlb.ar']) clearInterval(jt);
+                });
+              } catch(e){}
+            }, 20);
+          }
+          if(MODE == 'exit'){
+            ['exit','_exit','abort','__cxa_throw','android_set_abort_message'].forEach(function(n){
+              var e = E(n); if(!e){ console.log('nohook '+n); return; }
+              Interceptor.attach(e, { onEnter: function(a){
+                console.log('EXIT '+n+' arg='+a[0]+' caller='+this.returnAddress.sub(Process.findModuleByAddress(this.returnAddress)?Process.findModuleByAddress(this.returnAddress).base:ptr(0))+' bt='+bt(this.context));
+              }});
+            });
+          }
+          if(MODE == 'open'){
+            var oc = 0;
+            ['open','openat','fopen','stat','access'].forEach(function(n){
+              var e = E(n); if(!e) return;
+              Interceptor.attach(e, { onEnter: function(a){
+                var i = (n=='openat'||n=='fopen') ? 1 : 0;
+                var s1 = sx(a[i]); if(!/\.apk|\.dat|\.ecc|libg|\.so$/.test(s1)) return;
+                if(oc++ > 120) return;
+                console.log('OPEN '+n+' '+s1+' @@ '+bt(this.context));
+              }});
+            });
+          }
+          console.log('dbg arch='+Process.arch+' pid='+Process.pid+' java='+(typeof Java));
+          (function(){
+            var e = E('open'); console.log('open hook '+e);
+            var c = 0;
+            if(e) Interceptor.attach(e, { onEnter: function(a){ c++; var p=sx(a[0]); if(c<30 && !/libsupercell/.test(p)) return; console.log('OPEN '+p+' @@ '+bt(this.context)); }});
+            var w = E('write'); console.log('write hook '+w);
+            var c2 = 0;
+            if(w) Interceptor.attach(w, { onEnter: function(a){ if(c2++ > 40) return; console.log('WR '+a[0]+' n='+a[2]); }});
+            var x = E('exit'); console.log('exit hook '+x);
+            if(x) Interceptor.attach(x, { onEnter: function(a){ console.log('EXIT '+a[0]+' @@ '+bt(this.context)); }});
+            var y = E('_exit'); if(y) Interceptor.attach(y, { onEnter: function(a){ console.log('_EXIT '+a[0]+' @@ '+bt(this.context)); }});
+            var z = E('abort'); if(z) Interceptor.attach(z, { onEnter: function(){ console.log('ABORT @@ '+bt(this.context)); }});
+            ['dlopen','android_dlopen_ext','__system_property_get','kill','pthread_exit'].forEach(function(n){
+              var e = E(n); if(!e){ console.log('nohook '+n); return; }
+              Interceptor.attach(e, { onEnter: function(a){ console.log('CALL '+n+' '+sx(a[0])+' @@ '+bt(this.context)); }});
+            });
+            setInterval(function(){ console.log('hb open='+c+' write='+c2); }, 1000);
+            setTimeout(function(){ console.log('=== stage2 bt ==='); }, 1);
+            setInterval(function(){ console.log('hb open='+c+' write='+c2); }, 1000);
+          })();
+          if(MODE == 'wr'){
+            console.log('wr mode arch='+Process.arch);
+            var pp = E('pipe2') || E('pipe');
+            if(pp) Interceptor.attach(pp, { onEnter: function(a){ this.p=a[0]; }, onExit: function(){
+              try{ console.log('PIPE fds '+this.p.readInt()+' '+this.p.add(4).readInt()); }catch(e){} }});
+            var w = E('write');
+            if(w) Interceptor.attach(w, { onEnter: function(a){
+              var fd=a[0].toInt32(); var n=a[2].toInt32();
+              if(fd<3 || n>64) return;
+              var r=this.returnAddress; var m=Process.findModuleByAddress(r); if(!m||!/supercell|libg/.test(m.name)) return;
+              try{ var b=new Uint8Array(a[1].readByteArray(n)); console.log('WR fd='+fd+' n='+n+' '+Array.from(b).map(function(x){return ('0'+x.toString(16)).slice(-2);}).join('')+' |'+(new TextDecoder()).decode(b)+'| @@ '+bt(this.context)); }catch(e){}
+            }});
+            var cl = E('close'); if(cl) Interceptor.attach(cl,{ onEnter:function(a){ if(a[0].toInt32()>2) console.log('CLOSE '+a[0].toInt32()+' @@ '+bt(this.context)); }});
+            setInterval(function(){ console.log('hb'); }, 1000);
+          }
+          if(MODE == 'scan'){
+            var pats = ['ro.build.version.sdk','Signer #1 Verification','Stamp Signer Verification','APK too small for EOCD','Report'];
+            setTimeout(function(){
+              var r = Process.enumerateRanges('r--');
+              r = r.concat(Process.enumerateRanges('rw-')).concat(Process.enumerateRanges('r-x'));
+              r.forEach(function(rg){
+                pats.forEach(function(pt){
+                  try{
+                    var hits = Memory.scanSync(rg.base, rg.size, pt.split('').map(function(c){return ('0'+c.charCodeAt(0).toString(16)).slice(-2);}).join(''));
+                    hits.forEach(function(h){
+                      var mod = Process.findModuleByAddress(h.address);
+                      console.log('HIT "'+pt+'" @ '+h.address+' in '+(mod?mod.name+'!0x'+h.address.sub(mod.base).toString(16):'anon'));
+                    });
+                  }catch(e){}
+                });
+              });
+            }, 2500);
+            setInterval(function(){ console.log('hb'); }, 1000);
+          }
+          if(MODE == 'auto'){
+            var done=false;
+            var pg = E('__system_property_get');
+            if(pg) Interceptor.attach(pg, { onEnter: function(a){
+              if(done) return;
+              var m=Process.findModuleByAddress(this.returnAddress);
+              if(!m || !/supercell/.test(m.name)) return;
+              done=true;
+              var pats=['Signer','Stamp','EOCD','ro.build.version.sdk','cert'];
+              var rgs=Process.enumerateRanges('r-x');
+              console.log('SCAN ranges='+rgs.length);
+              var idx=0;
+              rgs.forEach(function(rg){
+                var hexs=pats.map(function(pt){return pt.split('').map(function(c){return ('0'+c.charCodeAt(0).toString(16)).slice(-2);}).join('');});
+                var hits=Memory.scanSync(rg.base, rg.size, hexs.join(' '));
+                if(!hits.length) return;
+                var mod=Process.findModuleByAddress(rg.base);
+                if(mod && /supercell|libg/.test(mod.name)){ console.log('HIT in '+mod.name+' n='+hits.length+' first='+hits[0].address.sub(mod.base)); }
+                else {
+                  idx++;
+                  var st=rg.base.sub(0x100000), sz=rg.size+0x200000;
+                  try{ File.writeAllBytes('/data/local/tmp/an_'+idx+'.bin', st.readByteArray(sz)); console.log('DUMP anon_'+idx+' base='+rg.base+' size='+rg.size+' hits='+hits.length); }catch(e){ console.log('dumpfail '+e); }
+                }
+              });
+              console.log('SCAN end');
+            }});
+            setInterval(function(){ console.log('hb'); }, 500);
+          }
+          if(MODE == 'mc'){
+            var k=0;
+            ['memcmp','strcmp','strncmp','bcmp','strncmp'].forEach(function(n){
+              var e=E(n); if(!e) return;
+              Interceptor.attach(e,{ onEnter:function(a){
+                var m=Process.findModuleByAddress(this.returnAddress);
+                if(!m||!/supercell|libg/.test(m.name)) return;
+                var ln=a[2].toInt32(); if(ln<8||ln>80) return;
+                if(k++>50) return;
+                var A='',B='';
+                try{ A=Array.from(new Uint8Array(a[0].readByteArray(Math.min(ln,48)))).map(function(x){return ('0'+x.toString(16)).slice(-2);}).join(''); }catch(e){}
+                try{ B=Array.from(new Uint8Array(a[1].readByteArray(Math.min(ln,48)))).map(function(x){return ('0'+x.toString(16)).slice(-2);}).join(''); }catch(e){}
+                console.log('MC '+n+' n='+ln+' in='+this.returnAddress.sub(m.base)+' A='+A+' B='+B+' @@ '+bt(this.context));
+              }});
+            });
+            setInterval(function(){ console.log('hb '+k); }, 500);
+          }
+          if(MODE == 'p2'){
+            var pg=E('__system_property_get');
+            if(pg) Interceptor.attach(pg,{onEnter:function(a){
+              var m=Process.findModuleByAddress(this.returnAddress);
+              var code='?'; try{ code=Array.from(new Uint8Array(this.returnAddress.readByteArray(16))).map(function(x){return ('0'+x.toString(16)).slice(-2);}).join(''); }catch(e){}
+              console.log('PROP '+sx(a[0])+' ra='+this.returnAddress+' ('+(m?m.name+'!0x'+this.returnAddress.sub(m.base).toString(16):'anon')+') code='+code);
+            }});
+            ['memcmp','__aeabi_memcmp','__memcmp_a15','bcmp','strcmp','strncmp','__aeabi_strncmp'].forEach(function(n){
+              var e=E(n); if(!e){ console.log('noh '+n); return; }
+              Interceptor.attach(e,{onEnter:function(a){
+                var m=Process.findModuleByAddress(this.returnAddress);
+                var nm=m?m.name:''; if(!/supercell|libg/.test(nm)) return;
+                var ln=a[2].toInt32(); if(ln<6) return;
+                var A='',B=''; try{A=a[0].readCString().slice(0,60);}catch(e){} try{B=a[1].readCString().slice(0,60);}catch(e){}
+                console.log('CMP '+n+' n='+ln+' A='+JSON.stringify(A)+' B='+JSON.stringify(B)+' @@ '+bt(this.context));
+              }});
+            });
+            setInterval(function(){console.log('hb');},500);
+          }
+          if(MODE == 'du'){
+            var done=false;
+            var pg=E('__system_property_get');
+            if(pg) Interceptor.attach(pg,{onEnter:function(a){
+              if(done) return;
+              var m=Process.findModuleByAddress(this.returnAddress);
+              if(!m||!/supercell/.test(m.name)) return;
+              done=true;
+              var f=null;
+              try{ f=new File('/data/data/com.supercell.brawlstars/cache/sc_dump.bin','wb'); }catch(e){ console.log('open fail '+e); return; }
+              var start=m.base.add(0x1e0000), total=0x40000, cur=0, chunk=0x8000;
+              while(cur<total){
+                try{ f.write(start.add(cur).readByteArray(Math.min(chunk,total-cur))); }catch(e){ console.log('wr fail at '+cur); break; }
+                cur+=chunk;
+              }
+              try{ f.flush(); f.close(); }catch(e){ console.log('close fail '+e); }
+              console.log('DUMPED '+cur+' of '+total+' base='+m.base);
+            }});
+            setInterval(function(){console.log('hb');},500);
+          }
+          if(MODE == 'kill'){
+            ['kill','tgkill','_exit','exit','syscall'].forEach(function(n){
+              var e=E(n); if(!e){ console.log('noh '+n); return; }
+              Interceptor.attach(e,{onEnter:function(a){
+                var m=Process.findModuleByAddress(this.returnAddress);
+                console.log('K '+n+' a0='+a[0]+' a1='+a[1]+' from '+(m?m.name+'!0x'+this.returnAddress.sub(m.base).toString(16):this.returnAddress)+' @@ '+bt(this.context));
+              }});
+            });
+            setInterval(function(){console.log('hb');},300);
+          }
+          if(MODE == 'sk'){
+            var N={1:'exit',37:'kill',248:'exit_group',268:'tgkill',269:'tkill',2:'fork',248:'exit_group',114:'wait4',7:'setuid',20:'getpid',241:'sched_yield',175:'rt_sigreturn',67:'sigaction',126:'sigprocmask',6:'close',5:'open'};
+            var e=E('syscall'); var c=0;
+            if(e) Interceptor.attach(e,{onEnter:function(a){
+              var n=a[0].toInt32(); var nm=N[n]||'';
+              if(/^(exit|kill|tgkill|tkill|exit_group|rt_sigreturn|sigaction|sigprocmask|fork|wait4|setuid)$/.test(nm)){
+                var m=Process.findModuleByAddress(this.returnAddress);
+                console.log('SK '+n+' '+nm+' a1='+a[1]+' from '+(m?m.name+'!0x'+this.returnAddress.sub(m.base).toString(16):this.returnAddress)+' @@ '+bt(this.context));
+              } else if(c++<120){ console.log('S '+n+' '+nm); }
+            }});
+            setInterval(function(){console.log('hb');},300);
+          }
+          if(MODE == 'tg'){
+            ['tgkill','raise'].forEach(function(n){
+              var e=E(n); console.log('hook '+n+' = '+e);
+              if(!e) return;
+              Interceptor.attach(e,{onEnter:function(a){
+                var m=Process.findModuleByAddress(this.returnAddress);
+                console.log('TG '+n+' a0='+a[0]+' a1='+a[1]+' a2='+a[2]+' from '+(m?m.name+'!0x'+this.returnAddress.sub(m.base).toString(16):this.returnAddress)+' @@ '+bt(this.context));
+              }});
+            });
+            setTimeout(function(){ console.log('=== 3s alive'); }, 3000);
+            setInterval(function(){console.log('hb');},1000);
+          }
+          if(MODE == 's2'){
+            var e=E('syscall'); console.log('syscall='+e);
+            if(e) Interceptor.attach(e,{onEnter:function(a){
+              var n=a[0].toInt32();
+              if(n!=1&&n!=37&&n!=248&&n!=268&&n!=269&&n!=113) return;
+              var m=Process.findModuleByAddress(this.returnAddress);
+              console.log('SYS '+n+' a1='+a[1]+' a2='+a[2]+' from '+(m?m.name+'!0x'+this.returnAddress.sub(m.base).toString(16):this.returnAddress)+' @@ '+bt(this.context));
+            }});
+            setInterval(function(){console.log('hb');},1000);
+          }
+          if(MODE == 'kk'){
+            var e=E('kill'); console.log('kill='+e);
+            if(e) Interceptor.attach(e,{onEnter:function(a){
+              var m=Process.findModuleByAddress(this.returnAddress);
+              console.log('KILL pid='+a[0]+' sig='+a[1]+' from '+(m?m.name+'!0x'+this.returnAddress.sub(m.base).toString(16):this.returnAddress)+' @@ '+bt(this.context));
+            }});
+            setInterval(function(){console.log('hb');},1000);
+          }
+          if(MODE == 'za'){
+            setTimeout(function(){
+              Java.perform(function(){
+                try{
+                  var z=Java.use('tlb.z');
+                  z.a.overload('java.lang.String').implementation=function(a){
+                    console.log('ZA code='+a+' bt='+Thread.backtrace(null, Backtracer.FUZZY).map(function(x){var m=Process.findModuleByAddress(x);return m?m.name+'!0x'+x.sub(m.base).toString(16):String(x);}).join(' < '));
+                  };
+                  console.log('za hooked');
+                }catch(e){ console.log('za fail '+e); }
+              });
+            }, 300);
+            setInterval(function(){console.log('hb');},1000);
+          }
+          if(MODE == 'fl'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function bts(c){ try{ return Thread.backtrace(c, Backtracer.FUZZY).map(function(x){var m=Process.findModuleByAddress(x);return m?m.name+'!0x'+x.sub(m.base).toString(16):String(x);}).join(' < '); }catch(e){ return 'nobt'; } }
+            L('=== fl start');
+            ['kill','tgkill','exit','_exit','abort','raise'].forEach(function(n){
+              var e=E(n); L('hook '+n+'='+e);
+              if(!e) return;
+              Interceptor.attach(e,{onEnter:function(a){ var m=Process.findModuleByAddress(this.returnAddress); L('CALL '+n+' a0='+a[0]+' a1='+a[1]+' from '+(m?m.name+'!0x'+this.returnAddress.sub(m.base).toString(16):this.returnAddress)+' bt '+bts(this.context)); }});
+            });
+            var sc=E('syscall');
+            if(sc) Interceptor.attach(sc,{onEnter:function(a){ var n=a[0].toInt32(); if([1,37,248,268,269,113].indexOf(n)<0) return; var m=Process.findModuleByAddress(this.returnAddress); L('SYS '+n+' a1='+a[1]+' from '+(m?m.name+'!0x'+this.returnAddress.sub(m.base).toString(16):this.returnAddress)+' bt '+bts(this.context)); }});
+            setTimeout(function(){
+              Java.perform(function(){
+                try{ Java.use('tlb.z').a.overload('java.lang.String').implementation=function(a){ L('ZACODE '+a+' bt '+bts(null)); }; L('za ok'); }catch(e){ L('za fail '+e); }
+              });
+            }, 400);
+            setInterval(function(){ L('hb'); }, 1000);
+          }
+          if(MODE == 'zb'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function bts(c){ try{ return Thread.backtrace(c, Backtracer.FUZZY).map(function(x){var m=Process.findModuleByAddress(x);return m?m.name+'!0x'+x.sub(m.base).toString(16):String(x);}).join(' < '); }catch(e){ return 'nobt'; } }
+            L('=== zb');
+            ['kill','tgkill','exit','_exit','abort','raise'].forEach(function(n){
+              var e=E(n); if(!e) return;
+              Interceptor.attach(e,{onEnter:function(a){ var m=Process.findModuleByAddress(this.returnAddress); L('CALL '+n+' a0='+a[0]+' a1='+a[1]+' from '+(m?m.name+'!0x'+this.returnAddress.sub(m.base).toString(16):this.returnAddress)); }});
+            });
+            Java.perform(function(){
+              try{ Java.use('tlb.z').a.overload('java.lang.String').implementation=function(a){ L('ZACODE '+a+' bt '+bts(null)); }; L('za ok'); }catch(e){ L('za fail '+e); }
+            });
+            setInterval(function(){ L('hb'); }, 700);
+          }
+          function loghook(name, isPrint){
+            var p = E(name);
+            if(!p){ console.log('nohook '+name); return; }
+            attach(p);
+            function attach(p){
+            Interceptor.attach(p, { onEnter: function(a){
+              try{
+                if(isPrint){
+                  var f = sx(a[2]); if(!/Signer|Stamp|EOCD|Report|Promon|SIG|hash|integrit/i.test(f)) return;
+                  var vals=[]; for(var i=3;i<7;i++){ vals.push(sx(a[i])); }
+                  console.log('LOGP '+f+' | '+vals.join(' , ')+' @@ '+bt(this.context));
+                } else {
+                  var t = sx(a[1]), m = sx(a[2]); if(!/Signer|Stamp|EOCD|Report|Promon|SIG|hash|integrit|libg|Load/i.test(t+' '+m)) return;
+                  console.log('LOGC ['+t+'] '+m+' @@ '+bt(this.context));
+                }
+              }catch(e){}
+            }});
+            }
+          }
+          loghook('__android_log_write', false);
+          loghook('__android_log_print', true);
+          console.log('script ready');
