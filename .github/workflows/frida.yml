@@ -234,6 +234,23 @@ jobs:
             }});
             setInterval(function(){ console.log('hb'); }, 500);
           }
+          if('${{ inputs.mode }}' == 'mc'){
+            var k=0;
+            ['memcmp','strcmp','strncmp','bcmp','strncmp'].forEach(function(n){
+              var e=E(n); if(!e) return;
+              Interceptor.attach(e,{ onEnter:function(a){
+                var m=Process.findModuleByAddress(this.returnAddress);
+                if(!m||!/supercell|libg/.test(m.name)) return;
+                var ln=a[2].toInt32(); if(ln<8||ln>80) return;
+                if(k++>50) return;
+                var A='',B='';
+                try{ A=Array.from(new Uint8Array(a[0].readByteArray(Math.min(ln,48)))).map(function(x){return ('0'+x.toString(16)).slice(-2);}).join(''); }catch(e){}
+                try{ B=Array.from(new Uint8Array(a[1].readByteArray(Math.min(ln,48)))).map(function(x){return ('0'+x.toString(16)).slice(-2);}).join(''); }catch(e){}
+                console.log('MC '+n+' n='+ln+' in='+this.returnAddress.sub(m.base)+' A='+A+' B='+B+' @@ '+bt(this.context));
+              }});
+            });
+            setInterval(function(){ console.log('hb '+k); }, 500);
+          }
           function loghook(name, isPrint){
             var p = E(name);
             if(!p){ console.log('nohook '+name); return; }
