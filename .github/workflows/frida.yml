@@ -99,6 +99,19 @@ jobs:
             $A shell 'am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' > /tmp/frida.out 2>&1
             for k in 1 2 3 6 10; do sleep $k; echo "== t$k $(date +%s)" >> /tmp/psal.txt; $A shell "pidof com.supercell.brawlstars; ps -A 2>&1 | grep -i brawl" >> /tmp/psal.txt 2>&1; done
             cp /tmp/psal.txt ../out/psal.txt
+          elif [ '${{ inputs.mode }}' = 'dg' ]; then
+            $A shell 'am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' > /tmp/frida.out 2>&1 &
+            sleep 6
+            P=$($A shell 'pidof com.supercell.brawlstars' | tr -d '\r')
+            echo "pid=$P" >> /tmp/dg.log
+            $A shell "debuggerd -b $P" >> /tmp/dg.log 2>&1
+            sleep 2
+            P=$($A shell 'pidof com.supercell.brawlstars' | tr -d '\r')
+            $A shell "debuggerd -b $P" >> /tmp/dg.log 2>&1
+            sleep 4
+            P=$($A shell 'pidof com.supercell.brawlstars' | tr -d '\r')
+            $A shell "ls -l /proc/$P/task 2>/dev/null; for t in /proc/$P/task/*; do cat \$t/comm; done" >> /tmp/dg.log 2>&1
+            cp /tmp/dg.log ../out/dg.txt
           elif [ '${{ inputs.mode }}' = 'st2' ]; then
             Z=$($A shell 'pidof zygote_secondary || pidof zygote64 || pidof zygote' | tr -d '\r')
             echo "zygote=$Z"
