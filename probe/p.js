@@ -588,6 +588,27 @@
             });
             setInterval(function(){ L('hb'); }, 700);
           }
+          if(MODE == 'za4'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function where(a){ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }
+            L('=== za4');
+            var n=0;
+            var iv=setInterval(function(){
+              n++;
+              try{ Java.performNow(function(){
+                try{
+                  Java.use('tlb.z').a.overload('java.lang.String').implementation=function(a){
+                    L('ZACODE ['+a+']');
+                    try{ L(' ZABT '+Thread.backtrace(this.context, Backtracer.FUZZY).map(where).join(' < ')); }catch(e){ L(' nobt '+e); }
+                  };
+                  L('za ok at '+n); clearInterval(iv);
+                }catch(e){}
+              }); }catch(e){}
+              if(n>150) clearInterval(iv);
+            }, 20);
+            setInterval(function(){ L('hb'); }, 600);
+          }
           if(MODE == 'ex'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
