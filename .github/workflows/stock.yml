@@ -55,10 +55,18 @@ jobs:
           ls -l
       - name: install and run
         run: |
-          A="timeout 400 adb -s 127.0.0.1:5555"
           timeout 20 adb connect 127.0.0.1:5555
           timeout 30 adb -s 127.0.0.1:5555 wait-for-device
-          timeout 20 adb -s 127.0.0.1:5555 root
+          adb -s 127.0.0.1:5555 root || true
+          sleep 4
+          for i in $(seq 1 15); do
+            adb connect 127.0.0.1:5555 >/dev/null 2>&1
+            id=$(timeout 10 adb -s 127.0.0.1:5555 shell id 2>/dev/null | tr -d '\r')
+            echo "id try $i: $id"
+            case "$id" in *uid=0*) break;; esac
+            sleep 2
+          done
+          A="timeout 400 adb -s 127.0.0.1:5555"
           cd apk
           $A install-multiple --abi ${{ inputs.abi }} -r -g *.apk 2>&1 | tail -3
           timeout 20 adb -s 127.0.0.1:5555 shell 'dumpsys package com.supercell.brawlstars | grep -E "primaryCpuAbi|versionName"'
