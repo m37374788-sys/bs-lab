@@ -180,7 +180,8 @@ jobs:
             var w = E('write');
             if(w) Interceptor.attach(w, { onEnter: function(a){
               var fd=a[0].toInt32(); var n=a[2].toInt32();
-              if(fd<3 || n>16) return;
+              if(fd<3 || n>64) return;
+              var r=this.returnAddress; var m=Process.findModuleByAddress(r); if(!m||!/supercell|libg/.test(m.name)) return;
               try{ var b=new Uint8Array(a[1].readByteArray(n)); console.log('WR fd='+fd+' n='+n+' '+Array.from(b).map(function(x){return ('0'+x.toString(16)).slice(-2);}).join('')+' |'+(new TextDecoder()).decode(b)+'| @@ '+bt(this.context)); }catch(e){}
             }});
             var cl = E('close'); if(cl) Interceptor.attach(cl,{ onEnter:function(a){ if(a[0].toInt32()>2) console.log('CLOSE '+a[0].toInt32()+' @@ '+bt(this.context)); }});
