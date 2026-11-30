@@ -4,7 +4,7 @@ on:
     inputs:
       libs:
         description: "grep pattern for library names to dump"
-        default: "libsupercell_brawlstars.so\\|libg\\.so"
+        default: "libsupercell_brawlstars|libg"
 jobs:
   dump:
     runs-on: ubuntu-24.04-arm
@@ -69,7 +69,7 @@ jobs:
           echo "pid=\$p"
           cat /proc/\$p/maps > /data/local/tmp/pid.maps
           i=0
-          grep '$PAT' /data/local/tmp/pid.maps > /data/local/tmp/g.txt
+          grep -E "$PAT" /data/local/tmp/pid.maps > /data/local/tmp/g.txt
           while read line; do
             i=\$((i+1))
             start=\${line%%-*}
