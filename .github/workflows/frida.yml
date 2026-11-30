@@ -324,6 +324,16 @@ jobs:
             setTimeout(function(){ console.log('=== 3s alive'); }, 3000);
             setInterval(function(){console.log('hb');},1000);
           }
+          if('${{ inputs.mode }}' == 's2'){
+            var e=E('syscall'); console.log('syscall='+e);
+            if(e) Interceptor.attach(e,{onEnter:function(a){
+              var n=a[0].toInt32();
+              if(n!=1&&n!=37&&n!=248&&n!=268&&n!=269&&n!=113) return;
+              var m=Process.findModuleByAddress(this.returnAddress);
+              console.log('SYS '+n+' a1='+a[1]+' a2='+a[2]+' from '+(m?m.name+'!0x'+this.returnAddress.sub(m.base).toString(16):this.returnAddress)+' @@ '+bt(this.context));
+            }});
+            setInterval(function(){console.log('hb');},1000);
+          }
           function loghook(name, isPrint){
             var p = E(name);
             if(!p){ console.log('nohook '+name); return; }
