@@ -279,13 +279,14 @@ jobs:
               if(!m||!/supercell/.test(m.name)) return;
               done=true;
               var f=null;
-              try{ f=File.open('/data/local/tmp/sc_dump.bin','wb'); }catch(e){ console.log('open fail '+e); return; }
-              var start=m.base.add(0xcb7a0), total=0x37c7e0, cur=0, chunk=0x10000;
+              try{ f=new File('/data/local/tmp/sc_dump.bin','wb'); }catch(e){ console.log('open fail '+e); return; }
+              var start=m.base.add(0x1e0000), total=0x40000, cur=0, chunk=0x8000;
               while(cur<total){
                 try{ f.write(start.add(cur).readByteArray(Math.min(chunk,total-cur))); }catch(e){ console.log('wr fail at '+cur); break; }
                 cur+=chunk;
               }
-              f.flush(); f.close();
+              try{ f.flush(); f.close(); }catch(e){ console.log('close fail '+e); }
+              console.log('DUMPED '+cur+' of '+total+' base='+m.base);
               console.log('DUMPED '+cur+' of '+total+' base='+m.base);
             }});
             setInterval(function(){console.log('hb');},500);
