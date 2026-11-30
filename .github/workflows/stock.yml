@@ -49,7 +49,12 @@ jobs:
           mkdir -p apk && cd apk
           base="https://github.com/m37374788-sys/bs-lab/releases/download/v70888"
           abi="${{ inputs.abi }}"
-          files="com.supercell.brawlstars-70888.apk config.$abi-70888.apk config.xhdpi-70888.apk config.en-70888.apk"
+          case "$abi" in
+            arm64-v8a) split=config.arm64_v8a-70888.apk ;;
+            armeabi-v7a) split=config.armeabi_v7a-70888.apk ;;
+            *) echo "unknown abi $abi"; exit 1 ;;
+          esac
+          files="com.supercell.brawlstars-70888.apk $split config.xhdpi-70888.apk config.en-70888.apk"
           if [ "${{ inputs.asset_pack }}" = "yes" ]; then files="$files install_time_asset_pack-70888.apk"; fi
           for f in $files; do curl -sL -O "$base/$f" || echo "fail $f"; done
           ls -l
@@ -68,7 +73,7 @@ jobs:
           done
           A="timeout 400 adb -s 127.0.0.1:5555"
           cd apk
-          $A install-multiple --abi ${{ inputs.abi }} -r -g *.apk 2>&1 | tail -3
+          $A install-multiple --abi ${{ inputs.abi }} -r -g com.supercell.brawlstars-70888.apk config.*.apk install_time_asset_pack-70888.apk 2>&1 | tail -3
           timeout 20 adb -s 127.0.0.1:5555 shell 'dumpsys package com.supercell.brawlstars | grep -E "primaryCpuAbi|versionName"'
           timeout 20 adb -s 127.0.0.1:5555 shell 'ls /data/app/*/com.supercell.brawlstars*'
           timeout 10 adb -s 127.0.0.1:5555 logcat -c
