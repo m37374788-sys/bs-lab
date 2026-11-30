@@ -292,6 +292,21 @@
             }, 400);
             setInterval(function(){ L('hb'); }, 1000);
           }
+          if(MODE == 'ex'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function where(a){ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }
+            L('=== ex start');
+            ['fork','vfork','clone','clone3','posix_spawn','kill','tgkill','tkill','exit','_exit','_Exit','exit_group','abort','raise','pthread_exit','sigqueue'].forEach(function(n){
+              var e=E(n); L('hook '+n+'='+e);
+              if(!e) return;
+              Interceptor.attach(e,{onEnter:function(a){ L('E '+n+' a0='+a[0]+' a1='+a[1]+' a2='+a[2]+' ra='+where(this.returnAddress)); L('Ebt '+Thread.backtrace(this.context, Backtracer.FUZZY).map(where).join(' < ')); },
+                                onLeave:function(r){ if(/fork|clone/.test(n)) L('L '+n+' ret='+r); }});
+            });
+            var sc=E('syscall');
+            if(sc) Interceptor.attach(sc,{onEnter:function(a){ var n=a[0].toInt32(); L('SYS '+n+' ra='+where(this.returnAddress)); }});
+            setInterval(function(){ L('hb'); }, 300);
+          }
           if(MODE == 'zb'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }

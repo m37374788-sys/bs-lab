@@ -74,6 +74,7 @@ jobs:
           done
           A="timeout 400 adb -s 127.0.0.1:5555"
           cd apk
+          mkdir -p ../out
           $A install-multiple --abi armeabi-v7a -r -g *.apk 2>&1 | tail -2
           $A push /tmp/fs /data/local/tmp/fs >/dev/null
           $A shell 'chmod 755 /data/local/tmp/fs'
@@ -85,12 +86,13 @@ jobs:
           $A push hook.js /data/local/tmp/hook.js >/dev/null
           $A logcat -c
           /tmp/v/bin/frida -U -f com.supercell.brawlstars -l hook.js > /tmp/frida.out 2>&1 &
+          for k in 1 2 3 5; do sleep 1; $A shell "ps -A | grep -i brawl" > ../out/ps$k.txt 2>&1 || true; done
+          $A shell 'command -v strace; command -v toybox; ls /system/bin | grep -i -E "strace|gdb|ll?db"' > ../out/tools.txt 2>&1 || true
           for k in 20 40 60; do
             sleep 20
             $A exec-out screencap -p > /tmp/s$k.png || true
           done
           sleep 30
-          mkdir -p ../out
           $A shell am force-stop com.supercell.brawlstars || true
           $A shell 'ls -lt /data/anr' > ../out/anr_ls.txt 2>&1 || true
           for f in $($A shell 'ls -t /data/anr/anr_* 2>/dev/null | head -3' | tr -d '\r'); do $A pull "$f" ../out/ >/dev/null 2>&1; done
