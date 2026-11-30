@@ -152,18 +152,22 @@ jobs:
               }});
             });
           }
-          if('${{ inputs.mode }}' == 'dbg'){
-            var n0 = 0;
-            ['__android_log_write','__android_log_print','__android_log_buf_write','fopen','open','exit','abort'].forEach(function(n){
-              var e = E(n); if(!e){ console.log('nohook '+n); return; }
-              Interceptor.attach(e, { onEnter: function(a){ if(n0++ > 60) return;
-                var s = n.indexOf('log')>=0 ? (sx(a[1])+' | '+sx(a[2])).slice(0,120) : sx(a[1]);
-                console.log('CALL '+n+' '+s+' @@ '+bt(this.context));
-              }});
-              console.log('attached '+n);
-            });
-            setInterval(function(){ console.log('hb '+n0); }, 1000);
-          }
+          console.log('dbg arch='+Process.arch+' pid='+Process.pid+' java='+(typeof Java));
+          (function(){
+            var e = E('open'); console.log('open hook '+e);
+            var c = 0;
+            if(e) Interceptor.attach(e, { onEnter: function(a){ if(c++ > 40) return; console.log('OPEN '+sx(a[0])); }});
+            var w = E('write'); console.log('write hook '+w);
+            var c2 = 0;
+            if(w) Interceptor.attach(w, { onEnter: function(a){ if(c2++ > 40) return; console.log('WR '+a[0]+' n='+a[2]); }});
+            var x = E('exit'); console.log('exit hook '+x);
+            if(x) Interceptor.attach(x, { onEnter: function(a){ console.log('EXIT '+a[0]+' @@ '+bt(this.context)); }});
+            var y = E('_exit'); console.log('_exit hook '+y);
+            if(y) Interceptor.attach(y, { onEnter: function(a){ console.log('_EXIT '+a[0]+' @@ '+bt(this.context)); }});
+            var z = E('abort'); console.log('abort hook '+z);
+            if(z) Interceptor.attach(z, { onEnter: function(){ console.log('ABORT @@ '+bt(this.context)); }});
+            setInterval(function(){ console.log('hb open='+c+' write='+c2); }, 1000);
+          })();
           function loghook(name, isPrint){
             var p = E(name);
             if(!p){ console.log('nohook '+name); return; }
