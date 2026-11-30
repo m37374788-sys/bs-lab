@@ -113,7 +113,7 @@ jobs:
           EOF
           $A push hook.js /data/local/tmp/hook.js >/dev/null
           $A logcat -c
-          /tmp/v/bin/frida -U -f com.supercell.brawlstars -l /data/local/tmp/hook.js > /tmp/frida.out 2>&1 &
+          /tmp/v/bin/frida -U -f com.supercell.brawlstars -l hook.js > /tmp/frida.out 2>&1 &
           sleep ${{ inputs.settle }}
           $A shell am force-stop com.supercell.brawlstars || true
           mkdir -p ../out
