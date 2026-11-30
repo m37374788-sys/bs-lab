@@ -1239,7 +1239,7 @@
               var mods=Process.enumerateModules().filter(function(m){ return /libsupercell_brawlstars/.test(m.name); });
               if(!mods.length){ L('no base'); return false; }
               base=mods[0].base; L('=== ve base='+base);
-              [['abort',0x499860],['exit',0x499e30],['idx25',0x4999b0],['state',0x3205a4],['bridge',0x1f84e0]].forEach(function(pair){
+              [['abort',0x499860,0],['exit',0x499e30,0],['idx25',0x4999b0,0],['state',0x3205a5,0],['bridge',0x1f84e1,0]].forEach(function(pair){
                 try{ Interceptor.attach(base.add(pair[1]),{onEnter:function(a){
                   var tid=Process.getCurrentThreadId();
                   L(pair[0]+' tid='+tid+' comm='+comm(tid)+' r0='+a[0]+' lr='+where(this.returnAddress)+' bt '+bt(this.context));
