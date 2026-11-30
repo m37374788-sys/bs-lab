@@ -687,6 +687,38 @@
             }});
             setInterval(function(){ L('hb'); }, 500);
           }
+          if(MODE == 'ck3'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function where(a){ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }
+            function hx(p,n){ try{ return Array.from(new Uint8Array(p.readByteArray(Math.min(n,64)))).map(function(x){return('0'+x.toString(16)).slice(-2);}).join(''); }catch(e){ return 'err'; } }
+            function pr(p,n){ try{ var b=new Uint8Array(p.readByteArray(Math.min(n,64))); var o=''; for(var i=0;i<b.length;i++){o+=(b[i]>=32&&b[i]<127)?String.fromCharCode(b[i]):'.';} return o; }catch(e){ return 'err'; } }
+            L('=== ck3');
+            var e=E('abort');
+            if(e) Interceptor.attach(e,{onEnter:function(a){
+              var ra=this.returnAddress; var mm=Process.findModuleByAddress(ra);
+              var off = mm && /libsupercell/.test(mm.name) ? ra.sub(mm.base).toInt32() : -1;
+              if(off!==0x1f85b7) return;
+              var m=mm; var sp=this.context.sp;
+              L('ABORT at'+off);
+              var act=ptr(0), exp=ptr(0);
+              try{ act=sp.add(0x54).readPointer(); }catch(x){ L(' act err'); }
+              L(' actual(sp54)='+act+' -> '+where(act));
+              try{
+                var lit=ptr(m.base.add(0x1f8614).readU32());
+                var gaddr=m.base.add(0x1f8598).add(lit);
+                L(' lit='+lit+' global='+gaddr+' gval='+gaddr.readPointer());
+                var g2=gaddr.readPointer();
+                exp=g2.readPointer();
+                L(' expected(**g)='+exp+' -> '+where(exp));
+              }catch(x){ L(' exp err '+x); }
+              try{ L(' act mem '+hx(act,32)+' |'+pr(act,32)+'|'); }catch(x){}
+              try{ L(' exp mem '+hx(exp,32)+' |'+pr(exp,32)+'|'); }catch(x){}
+              try{ L(' sp58='+sp.add(0x58).readPointer()+' -> '+where(sp.add(0x58).readPointer())); }catch(x){}
+              try{ L(' bt '+Thread.backtrace(this.context, Backtracer.FUZZY).map(where).slice(0,10).join(' < ')); }catch(x){}
+            }});
+            setInterval(function(){ L('hb'); }, 500);
+          }
           if(MODE == 'ex'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
