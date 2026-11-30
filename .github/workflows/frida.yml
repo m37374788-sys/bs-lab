@@ -5,6 +5,9 @@ on:
       base_url:
         description: "mod apk url"
         default: "https://dl.weak-elm.boxd.sh/mod.apk"
+      split_url:
+        description: "optional URL of a patched armeabi_v7a split"
+        default: ""
       memhooks:
         description: "1 = hook mem* too"
         default: "0"
@@ -58,6 +61,11 @@ jobs:
             zipalign -f -p 4 "$f" "$f.al"
             apksigner sign --ks ../keys/mod.jks --ks-pass pass:modpass --key-pass pass:modpass --ks-key-alias mod --out "$f" "$f.al" || echo "sign fail $f"
           done
+          if [ -n "${{ inputs.split_url }}" ]; then
+            curl -sL -o config.armeabi_v7a-70888.apk "${{ inputs.split_url }}"
+            zipalign -f -p 4 config.armeabi_v7a-70888.apk config.armeabi_v7a-70888.apk.al
+            apksigner sign --ks ../keys/mod.jks --ks-pass pass:modpass --key-pass pass:modpass --ks-key-alias mod --out config.armeabi_v7a-70888.apk config.armeabi_v7a-70888.apk.al
+          fi
           curl -sL -o mod.apk "${{ inputs.base_url }}"
           ls -l
       - name: run
