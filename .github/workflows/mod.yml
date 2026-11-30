@@ -16,10 +16,12 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 40
     steps:
+      - uses: actions/checkout@v4
       - name: deps
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq android-tools-adb curl
+          sudo apt-get install -y -qq android-tools-adb curl zipalign apksigner || sudo apt-get install -y -qq android-tools-adb curl unzip
+          command -v zipalign apksigner || { echo "need android build tools"; }
       - name: binder
         run: |
           sudo modprobe binder_linux
@@ -56,6 +58,8 @@ jobs:
           curl -sL -o mod.apk "${{ inputs.base_url }}"
           for f in "$split" config.xhdpi-70888.apk config.en-70888.apk install_time_asset_pack-70888.apk; do
             curl -sL -O "$stock/$f" || echo "fail $f"
+            zipalign -f -p 4 "$f" "$f.al"
+            apksigner sign --ks ../keys/mod.jks --ks-pass pass:modpass --key-pass pass:modpass --ks-key-alias mod --out "$f" "$f.al" || echo "sign fail $f"
           done
           ls -l; curl -sL -o /dev/null -w "mod http=%{http_code}\n" "${{ inputs.base_url }}"
       - name: install and run
