@@ -11,6 +11,9 @@ on:
       settle:
         description: "seconds after launch"
         default: "90"
+      mode:
+        description: "mem | java | none"
+        default: "java"
 jobs:
   probe:
     runs-on: ubuntu-24.04-arm
@@ -88,18 +91,52 @@ jobs:
             var mm = Process.findModuleByAddress(x); return mm ? mm.name+'!'+x.sub(mm.base) : x; }).join(' < '); } catch(e){ return '?'; } }
           function sx(p){ try { return p.readCString(); } catch(e){ return p.toString(); } }
           var cnt = 0;
-          if('${{ inputs.memhooks }}' == '1'){
+          if('${{ inputs.mode }}' == 'mem'){
             Interceptor.attach(Module.findGlobalExportByName('memcmp'), { onEnter: function(a){
               if(a[2].toInt32() !== 32) return;
               var m = inside(this.returnAddress); if(!m) return;
               if(cnt++ > 40) return;
               console.log('MEM32 in='+m+' bt='+bt(this.context));
-                  try{ console.log('  A '+Array.from(new Uint8Array(a[0].readByteArray(32))).map(function(x){return ('0'+x.toString(16)).slice(-2);}).join('')); }catch(e){}
-              try{ console.log('  B '+Array.from(new Uint8Array(a[1].readByteArray(32))).map(function(x){return ('0'+x.toString(16)).slice(-2);}).join('')); }catch(e){}
+              try{ console.log('  A '+Array.from(new Uint8Array(a[0].readByteArray(32))).map(function(x){return ('0'+x.toString(16)).slice(-2);}).join('')+'  B '+Array.from(new Uint8Array(a[1].readByteArray(32))).map(function(x){return ('0'+x.toString(16)).slice(-2);}).join('')); }catch(e){}
             }});
           }
+          if('${{ inputs.mode }}' == 'java'){
+            var done = {};
+            var jt = setInterval(function(){
+              try {
+                Java.perform(function(){
+                  ['tlb.z','tlb.A','tlb.ar','tlb.i'].forEach(function(cn){
+                    if(done[cn]) return;
+                    var C; try { C = Java.use(cn); } catch(e){ return; }
+                    done[cn] = 1;
+                    C.class.getDeclaredMethods().forEach(function(mm){
+                      var nm = mm.getName();
+                      try {
+                        C[nm].overloads.forEach(function(ov){
+                          ov.implementation = function(){
+                            var ret = ov.apply(this, arguments);
+                            console.log('J '+cn+'.'+nm+' args='+Array.prototype.join.call(arguments,',')+' ret='+ret+' @@ '+bt(this.context));
+                            return ret;
+                          };
+                        });
+                      } catch(e){}
+                    });
+                  });
+                  if(done['tlb.z'] && done['tlb.ar']) clearInterval(jt);
+                });
+              } catch(e){}
+            }, 250);
+          }
           function loghook(name, isPrint){
-            var p = Module.findGlobalExportByName(name); if(!p) return;
+            var p = null, tries = 0;
+            var t = setInterval(function(){
+              tries++;
+              p = Module.findGlobalExportByName(name);
+              if(!p && tries < 60) return;
+              clearInterval(t);
+              if(p) attach(p);
+            }, 100);
+            function attach(p){
             Interceptor.attach(p, { onEnter: function(a){
               try{
                 if(isPrint){
@@ -112,6 +149,7 @@ jobs:
                 }
               }catch(e){}
             }});
+            }
           }
           loghook('__android_log_write', false);
           loghook('__android_log_print', true);
