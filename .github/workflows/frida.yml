@@ -375,6 +375,20 @@ jobs:
             }, 400);
             setInterval(function(){ L('hb'); }, 1000);
           }
+          if('${{ inputs.mode }}' == 'zb'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function bts(c){ try{ return Thread.backtrace(c, Backtracer.FUZZY).map(function(x){var m=Process.findModuleByAddress(x);return m?m.name+'!0x'+x.sub(m.base).toString(16):String(x);}).join(' < '); }catch(e){ return 'nobt'; } }
+            L('=== zb');
+            ['kill','tgkill','exit','_exit','abort','raise'].forEach(function(n){
+              var e=E(n); if(!e) return;
+              Interceptor.attach(e,{onEnter:function(a){ var m=Process.findModuleByAddress(this.returnAddress); L('CALL '+n+' a0='+a[0]+' a1='+a[1]+' from '+(m?m.name+'!0x'+this.returnAddress.sub(m.base).toString(16):this.returnAddress)); }});
+            });
+            Java.perform(function(){
+              try{ Java.use('tlb.z').a.overload('java.lang.String').implementation=function(a){ L('ZACODE '+a+' bt '+bts(null)); }; L('za ok'); }catch(e){ L('za fail '+e); }
+            });
+            setInterval(function(){ L('hb'); }, 700);
+          }
           function loghook(name, isPrint){
             var p = E(name);
             if(!p){ console.log('nohook '+name); return; }
