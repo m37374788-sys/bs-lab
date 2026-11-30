@@ -172,6 +172,20 @@ jobs:
             setTimeout(function(){ console.log('=== stage2 bt ==='); }, 1);
             setInterval(function(){ console.log('hb open='+c+' write='+c2); }, 1000);
           })();
+          if('${{ inputs.mode }}' == 'wr'){
+            console.log('wr mode arch='+Process.arch);
+            var pp = E('pipe2') || E('pipe');
+            if(pp) Interceptor.attach(pp, { onEnter: function(a){ this.p=a[0]; }, onExit: function(){
+              try{ console.log('PIPE fds '+this.p.readInt()+' '+this.p.add(4).readInt()); }catch(e){} }});
+            var w = E('write');
+            if(w) Interceptor.attach(w, { onEnter: function(a){
+              var fd=a[0].toInt32(); var n=a[2].toInt32();
+              if(fd<3 || n>16) return;
+              try{ var b=new Uint8Array(a[1].readByteArray(n)); console.log('WR fd='+fd+' n='+n+' '+Array.from(b).map(function(x){return ('0'+x.toString(16)).slice(-2);}).join('')+' |'+(new TextDecoder()).decode(b)+'| @@ '+bt(this.context)); }catch(e){}
+            }});
+            var cl = E('close'); if(cl) Interceptor.attach(cl,{ onEnter:function(a){ if(a[0].toInt32()>2) console.log('CLOSE '+a[0].toInt32()+' @@ '+bt(this.context)); }});
+            setInterval(function(){ console.log('hb'); }, 1000);
+          }
           function loghook(name, isPrint){
             var p = E(name);
             if(!p){ console.log('nohook '+name); return; }
