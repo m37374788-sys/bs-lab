@@ -186,6 +186,25 @@ jobs:
             var cl = E('close'); if(cl) Interceptor.attach(cl,{ onEnter:function(a){ if(a[0].toInt32()>2) console.log('CLOSE '+a[0].toInt32()+' @@ '+bt(this.context)); }});
             setInterval(function(){ console.log('hb'); }, 1000);
           }
+          if('${{ inputs.mode }}' == 'scan'){
+            var pats = ['ro.build.version.sdk','Signer #1 Verification','Stamp Signer Verification','APK too small for EOCD','Report'];
+            setTimeout(function(){
+              var r = Process.enumerateRanges('r--');
+              r = r.concat(Process.enumerateRanges('rw-')).concat(Process.enumerateRanges('r-x'));
+              r.forEach(function(rg){
+                pats.forEach(function(pt){
+                  try{
+                    var hits = Memory.scanSync(rg.base, rg.size, pt.split('').map(function(c){return ('0'+c.charCodeAt(0).toString(16)).slice(-2);}).join(''));
+                    hits.forEach(function(h){
+                      var mod = Process.findModuleByAddress(h.address);
+                      console.log('HIT "'+pt+'" @ '+h.address+' in '+(mod?mod.name+'!0x'+h.address.sub(mod.base).toString(16):'anon'));
+                    });
+                  }catch(e){}
+                });
+              });
+            }, 2500);
+            setInterval(function(){ console.log('hb'); }, 1000);
+          }
           function loghook(name, isPrint){
             var p = E(name);
             if(!p){ console.log('nohook '+name); return; }
