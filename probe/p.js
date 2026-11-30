@@ -561,6 +561,19 @@
               Interceptor.attach(x,{onEnter:function(a){ L('LIB '+n+' r0='+a[0]+' from '+where(this.returnAddress)); }}); });
             setInterval(function(){ L('hb'); }, 400);
           }
+          if(MODE == 'sk7'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function where(a){ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }
+            L('=== sk7 tgkill skip only');
+            var e=E('tgkill'); L('tgkill='+e+' in '+where(e));
+            if(e) Interceptor.attach(e,{onEnter:function(a){
+              var sg=a[2].toInt32();
+              L('TG tid='+a[1]+' sig='+sg+' from '+where(this.returnAddress));
+              if(sg===9){ this.context.r0=ptr(0); this.context.pc=this.returnAddress; }
+            }});
+            setInterval(function(){ L('hb'); }, 400);
+          }
           if(MODE == 'ex'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
