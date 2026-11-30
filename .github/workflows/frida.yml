@@ -84,31 +84,37 @@ jobs:
             if(/libg\.so|libsupercell_brawlstars\.so/.test(m.name)) ranges.push([m.base, m.base.add(m.size), m.name]); }); }
           setInterval(refresh, 1000); refresh();
           function inside(p){ for(var i=0;i<ranges.length;i++){ if(p.compare(ranges[i][0])>=0 && p.compare(ranges[i][1])<0) return ranges[i][2]; } return null; }
+          function bt(ctx){ try { return Thread.backtrace(ctx, Backtracer.ACCURATE).slice(0,6).map(function(x){
+            var mm = Process.findModuleByAddress(x); return mm ? mm.name+'!'+x.sub(mm.base) : x; }).join(' < '); } catch(e){ return '?'; } }
+          function sx(p){ try { return p.readCString(); } catch(e){ return p.toString(); } }
           var cnt = 0;
-          function hook(name){
-            var p = Module.findGlobalExportByName ? Module.findGlobalExportByName(name) : Module.findExportByName(null, name);
-            if(!p){ console.log('no '+name); return; }
-            Interceptor.attach(p, { onEnter: function(a){
+          if('${{ inputs.memhooks }}' == '1'){
+            Interceptor.attach(Module.findGlobalExportByName('memcmp'), { onEnter: function(a){
+              if(a[2].toInt32() !== 32) return;
               var m = inside(this.returnAddress); if(!m) return;
-              var n = a[2].toInt32(); if(n<12) return;
-              if(cnt++ > 200) return;
-              var bt = Thread.backtrace(this.context, Backtracer.ACCURATE).slice(0,5).map(function(x){
-                var mm = Process.findModuleByAddress(x); return mm ? mm.name+'!'+x.sub(mm.base) : x; }).join(' < ');
-              console.log('HIT '+name+' n='+n+' in='+m+' bt='+bt);
-              if(n<=64){ console.log('  A '+hexdump(a[0],{length:n,ansi:false}).replace(/\n/g,' | '));
-                          console.log('  B '+hexdump(a[1],{length:n,ansi:false}).replace(/\n/g,' | ')); }
+              if(cnt++ > 40) return;
+              console.log('MEM32 in='+m+' bt='+bt(this.context));
+                  try{ console.log('  A '+Array.from(new Uint8Array(a[0].readByteArray(32))).map(function(x){return ('0'+x.toString(16)).slice(-2);}).join('')); }catch(e){}
+              try{ console.log('  B '+Array.from(new Uint8Array(a[1].readByteArray(32))).map(function(x){return ('0'+x.toString(16)).slice(-2);}).join('')); }catch(e){}
             }});
           }
-          ['memcmp','strncmp','strcmp','bcmp'].forEach(hook);
-          (function(){
-            var w = Module.findGlobalExportByName ? Module.findGlobalExportByName('__android_log_write') : Module.findExportByName(null,'__android_log_write');
-            if(w) Interceptor.attach(w,{ onEnter:function(a){ try{ var t=a[1].readCString(); var m=a[2].readCString(); if(t&&/Report|Promon|SHIELD|egl|Supercell|libg/i.test(t+' '+m)) console.log('LOGC ['+t+'] '+m); }catch(e){} }});
-            var p2 = Module.findGlobalExportByName ? Module.findGlobalExportByName('__android_log_print') : Module.findExportByName(null,'__android_log_print');
-            if(p2) Interceptor.attach(p2,{ onEnter:function(a){ try{
-              var f=a[2].readCString()||''; if(!/Signer|Stamp|EOCD|Report|libg|hash|Load|load/i.test(f)) return;
-              var vals=[]; for(var i=3;i<6;i++){ try{ var q=a[i]; var st=q.readCString(); vals.push(st); }catch(e){ vals.push(a[i].toString()); } }
-              console.log('LOGP '+f+' | '+vals.join(' , ')); }catch(e){} }});
-          })();
+          function loghook(name, isPrint){
+            var p = Module.findGlobalExportByName(name); if(!p) return;
+            Interceptor.attach(p, { onEnter: function(a){
+              try{
+                if(isPrint){
+                  var f = sx(a[2]); if(!/Signer|Stamp|EOCD|Report|Promon|SIG|hash|integrit/i.test(f)) return;
+                  var vals=[]; for(var i=3;i<7;i++){ vals.push(sx(a[i])); }
+                  console.log('LOGP '+f+' | '+vals.join(' , ')+' @@ '+bt(this.context));
+                } else {
+                  var t = sx(a[1]), m = sx(a[2]); if(!/Signer|Stamp|EOCD|Report|Promon|SIG|hash|integrit|libg|Load/i.test(t+' '+m)) return;
+                  console.log('LOGC ['+t+'] '+m+' @@ '+bt(this.context));
+                }
+              }catch(e){}
+            }});
+          }
+          loghook('__android_log_write', false);
+          loghook('__android_log_print', true);
           console.log('script ready');
           EOF
           $A push hook.js /data/local/tmp/hook.js >/dev/null
