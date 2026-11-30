@@ -65,36 +65,56 @@ jobs:
           $A install-multiple --abi armeabi-v7a -r -g mod.apk config.*.apk install_time_asset_pack-70888.apk 2>&1 | tail -2
           cat > d.sh <<'EOF'
           #!/system/bin/sh
+          exec >>/data/local/tmp/dbg.txt 2>&1
+          while :; do
+            p=$(pidof com.supercell.brawlstars)
+            [ -n "$p" ] && break
+          done
+          p=${p%% *}
+          echo "pid=$p"
+          kill -STOP $p
+          n=0
+          prev=-
+          while [ $n -lt 30 ]; do
+            n=$((n+1))
+            cat /proc/$p/maps > /data/local/tmp/m_$n.txt
+            echo "iter $n lines $(wc -l < /data/local/tmp/m_$n.txt) libg $(grep -c libg.so /data/local/tmp/m_$n.txt)"
+            if grep -q libg.so /data/local/tmp/m_$n.txt; then
+              h=$(cat /data/local/tmp/m_$n.txt | md5sum)
+              if [ "$h" != "$prev" ]; then
+                prev=$h
+                i=0
+                grep libg.so /data/local/tmp/m_$n.txt > /data/local/tmp/g_$n.txt
+                while read line; do
+                  i=$((i+1))
+                  start=${line%%-*}
+                  rest=${line#*-}
+                  end=${rest%% *}
+                  dd if=/proc/$p/mem of=/data/local/tmp/x_${n}_$i.bin bs=4096 skip=$((0x$start/4096)) count=$(( (0x$end-0x$start)/4096 )) 2>/dev/null
+                  echo "dd $start $(stat -c %s /data/local/tmp/x_${n}_$i.bin)"
+                done < /data/local/tmp/g_$n.txt
+              fi
+            fi
+            kill -CONT $p || break
+            sleep 0.005
+            kill -STOP $p || break
+          done
+          kill -9 $p
+          echo done > /data/local/tmp/lg.done
+          EOF
+          cat > d2.sh <<'EOF'
+          #!/system/bin/sh
           while :; do
             p=$(pidof com.supercell.brawlstars)
             [ -n "$p" ] && break
           done
           p=${p%% *}
           kill -STOP $p
-          cp /proc/$p/maps /data/local/tmp/pid.maps
-          n=0
-          while [ $n -lt 25 ]; do
-            n=$((n+1))
-            grep libg.so /proc/$p/maps > /data/local/tmp/m_$n.txt 2>/dev/null
-            if [ -s /data/local/tmp/m_$n.txt ]; then
-              i=0
-              while read line; do
-                i=$((i+1))
-                start=${line%%-*}
-                rest=${line#*-}
-                end=${rest%% *}
-                dd if=/proc/$p/mem of=/data/local/tmp/x_${n}_$i.bin bs=4096 skip=$((0x$start/4096)) count=$(( (0x$end-0x$start)/4096 )) 2>/dev/null
-              done < /data/local/tmp/m_$n.txt
-            fi
-            kill -CONT $p 2>/dev/null || break
-            sleep 0.005
-            kill -STOP $p 2>/dev/null || break
-          done
-          kill -9 $p 2>/dev/null
+          cat /proc/$p/maps > /data/local/tmp/pid.maps
           echo done > /data/local/tmp/lg.done
           EOF
           $A push d.sh /data/local/tmp/d.sh
-          $A shell 'chmod 777 /data/local/tmp/d.sh; rm -f /data/local/tmp/x_*.bin /data/local/tmp/m_*.txt /data/local/tmp/lg.done'
+          $A shell 'chmod 777 /data/local/tmp/*.sh; rm -f /data/local/tmp/x_*.bin /data/local/tmp/m_*.txt /data/local/tmp/g_*.txt /data/local/tmp/lg.done /data/local/tmp/dbg.txt'
           timeout 10 adb -s 127.0.0.1:5555 logcat -c
           ($A shell 'sh /data/local/tmp/d.sh' >/dev/null 2>&1 &)
           timeout 20 adb -s 127.0.0.1:5555 shell 'am start -n com.supercell.brawlstars/.GameApp' 2>&1 | tail -1
@@ -106,7 +126,7 @@ jobs:
           $A shell 'ls -l /data/local/tmp/ | head -5; ls /data/local/tmp/x_*.bin | wc -l'
           mkdir -p ../out
           $A pull /data/local/tmp/pid.maps ../out/ 2>&1 | tail -1
-          for f in $($A shell 'ls /data/local/tmp/m_*.txt /data/local/tmp/x_*.bin' | tr -d '\r'); do $A pull "$f" ../out/ >/dev/null 2>&1; done
+          for f in $($A shell 'ls /data/local/tmp/dbg.txt /data/local/tmp/m_*.txt /data/local/tmp/g_*.txt /data/local/tmp/x_*.bin' | tr -d '\r'); do $A pull "$f" ../out/ >/dev/null 2>&1; done
           $A logcat -d -v threadtime > ../out/logcat.txt 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         with:
