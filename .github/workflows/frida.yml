@@ -104,6 +104,21 @@ jobs:
             });
           }
           ['memcmp','strncmp','strcmp','memcpy'].forEach(hook);
+          (function(){
+            var w = Module.findGlobalExportByName ? Module.findGlobalExportByName('__android_log_write') : Module.findExportByName(null,'__android_log_write');
+            if(w) Interceptor.attach(w,{ onEnter:function(a){
+              try{ var t=a[1].readCString(); var m=a[2].readCString(); if(t) console.log('LOGC ['+t+'] '+m); }catch(e){}
+            }});
+            var p2 = Module.findGlobalExportByName ? Module.findGlobalExportByName('__android_log_print') : Module.findExportByName(null,'__android_log_print');
+            if(p2) Interceptor.attach(p2,{ onEnter:function(a){
+              try{
+                var f=a[2].readCString()||'';
+                var vals=[];
+                for(var i=3;i<6;i++){ try{ var q=a[i]; if(q.compare(ptr(0x10000))>0){ var st=q.readCString(); vals.push(st); } else vals.push(q.toString()); }catch(e){ vals.push(q.toString()); } }
+                console.log('LOGP '+f+' | '+vals.join(' , '));
+              }catch(e){}
+            }});
+          })();
           Java.perform(function(){
             ['e','w','i','d'].forEach(function(lvl){
               try{ var L=Java.use('android.util.Log'); var m=L[lvl].overload('java.lang.String','java.lang.String');
