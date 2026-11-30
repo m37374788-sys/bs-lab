@@ -101,23 +101,7 @@ jobs:
             cp /tmp/psal.txt ../out/psal.txt
           elif [ '${{ inputs.mode }}' = 'dg' ]; then
             set +e
-            cat > /tmp/dgs.sh <<'EOS'
-            #!/system/bin/sh
-            P=$(pidof com.supercell.brawlstars)
-            echo "pid=$P"
-            sleep 6
-            kill -3 $P
-            sleep 3
-            for t in /proc/$P/task/*; do
-              echo "=== $t"
-              echo "comm: $(cat $t/comm 2>/dev/null)"
-              echo "wchan: $(cat $t/wchan 2>/dev/null)"
-              echo "syscall: $(cat $t/syscall 2>/dev/null)"
-              awk '{print "state=" $3 " utime=" $14 " stime=" $15}' $t/stat 2>/dev/null
-            done
-            echo "=== alive: $(pidof com.supercell.brawlstars)"
-            EOS
-            $A push /tmp/dgs.sh /data/local/tmp/dgs.sh >/dev/null 2>&1
+            $A push ../probe/dgs.sh /data/local/tmp/dgs.sh >/dev/null 2>&1
             $A shell 'chmod 755 /data/local/tmp/dgs.sh'
             $A shell 'am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' > /tmp/frida.out 2>&1 &
             $A shell 'sh /data/local/tmp/dgs.sh' > /tmp/dg.log 2>&1 || true
