@@ -661,6 +661,32 @@
             });
             setInterval(function(){ L('hb'); }, 500);
           }
+          if(MODE == 'ck2'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function where(a){ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }
+            function hx(p,n){ try{ return Array.from(new Uint8Array(p.readByteArray(Math.min(n,96)))).map(function(x){return('0'+x.toString(16)).slice(-2);}).join(''); }catch(e){ return 'err'; } }
+            function pr(p,n){ try{ var b=new Uint8Array(p.readByteArray(Math.min(n,96))); var o=''; for(var i=0;i<b.length;i++){o+=(b[i]>=32&&b[i]<127)?String.fromCharCode(b[i]):'.';} return o; }catch(e){ return 'err'; } }
+            function dumpmem(p,lbl){ try{ if(p.compare(0x10000)>0){ L('  '+lbl+'@'+p+': '+hx(p,96)+' |'+pr(p,96)+'|'); } }catch(e){} }
+            L('=== ck2');
+            var e=E('abort'); L('abort='+e);
+            if(e) Interceptor.attach(e,{onEnter:function(a){
+              var ra=this.returnAddress; var mm=Process.findModuleByAddress(ra);
+              var off = mm && /libsupercell/.test(mm.name) ? ra.sub(mm.base).toInt32() : -1;
+              L('ABORT off='+off+' r0='+this.context.r0+' r1='+this.context.r1+' r2='+this.context.r2+' r3='+this.context.r3);
+              if(off===0x1f85b7){
+                var sp=this.context.sp, r7=this.context.r7;
+                L(' sp='+sp+' r7='+r7);
+                try{ L(' sp54='+sp.add(0x54).readPointer()+' sp58='+sp.add(0x58).readPointer()+' sp10='+sp.add(0x10).readPointer()); }catch(x){}
+                dumpmem(this.context.r0,'r0');
+                try{ dumpmem(sp.add(0x54).readPointer(),'sp54'); }catch(x){}
+                try{ dumpmem(sp.add(0x58).readPointer(),'sp58'); }catch(x){}
+                try{ dumpmem(r7.sub(0x59),'r7-59'); }catch(x){}
+                try{ L(' bt '+Thread.backtrace(this.context, Backtracer.FUZZY).map(where).join(' < ')); }catch(x){}
+              }
+            }});
+            setInterval(function(){ L('hb'); }, 500);
+          }
           if(MODE == 'ex'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
