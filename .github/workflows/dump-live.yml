@@ -1,0 +1,102 @@
+name: dump-live
+on:
+  workflow_dispatch:
+    inputs:
+      libs:
+        description: "grep pattern for library names to dump"
+        default: "libsupercell_brawlstars.so\\|libg\\.so"
+jobs:
+  dump:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq android-tools-adb curl
+      - name: binder
+        run: |
+          sudo modprobe binder_linux
+          sudo mkdir -p /dev/binderfs
+          sudo mount -t binder binder /dev/binderfs
+      - name: redroid
+        run: |
+          docker pull redroid/redroid:14.0.0-latest
+          docker run -d --name redroid --privileged \
+            -v /dev/binderfs:/dev/binderfs \
+            -p 127.0.0.1:5555:5555 --memory 6g \
+            redroid/redroid:14.0.0-latest \
+            androidboot.redroid_gpu_mode=guest \
+            androidboot.redroid_width=1280 androidboot.redroid_height=720 \
+            androidboot.redroid_dpi=240 androidboot.use_memfd=true
+          for i in $(seq 1 50); do
+            sleep 3
+            s=$(timeout 10 docker exec redroid getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+            [ "$s" = "1" ] && break
+          done
+          [ "$(timeout 10 docker exec redroid getprop sys.boot_completed | tr -d '\r')" = "1" ] || { docker logs redroid | tail -20; exit 1; }
+      - name: apk
+        run: |
+          mkdir -p apk && cd apk
+          stock="https://github.com/m37374788-sys/bs-lab/releases/download/v70888"
+          for f in com.supercell.brawlstars-70888.apk config.armeabi_v7a-70888.apk config.xhdpi-70888.apk config.en-70888.apk install_time_asset_pack-70888.apk; do
+            curl -sL -O "$stock/$f" || echo "fail $f"
+          done
+          ls -l
+      - name: install and dump
+        run: |
+          timeout 20 adb connect 127.0.0.1:5555
+          timeout 30 adb -s 127.0.0.1:5555 wait-for-device
+          adb -s 127.0.0.1:5555 root || true
+          sleep 4
+          for i in $(seq 1 15); do
+            adb connect 127.0.0.1:5555 >/dev/null 2>&1
+            id=$(timeout 10 adb -s 127.0.0.1:5555 shell id 2>/dev/null | tr -d '\r')
+            case "$id" in *uid=0*) break;; esac
+            sleep 2
+          done
+          A="timeout 400 adb -s 127.0.0.1:5555"
+          cd apk
+          $A install-multiple --abi armeabi-v7a -r -g *.apk 2>&1 | tail -2
+          $A shell am start -n com.supercell.brawlstars/.GameApp 2>&1 | tail -1
+          sleep 25
+          PAT="${{ inputs.libs }}"
+          cat > d.sh <<EOF
+          #!/system/bin/sh
+          exec >>/data/local/tmp/dbg.txt 2>&1
+          p=\$(pidof com.supercell.brawlstars)
+          p=\${p%% *}
+          echo "pid=\$p"
+          cat /proc/\$p/maps > /data/local/tmp/pid.maps
+          i=0
+          grep '$PAT' /data/local/tmp/pid.maps > /data/local/tmp/g.txt
+          while read line; do
+            i=\$((i+1))
+            start=\${line%%-*}
+            rest=\${line#*-}
+            end=\${rest%% *}
+            dd if=/proc/\$p/mem of=/data/local/tmp/x_\$i.bin bs=4096 skip=\$((0x\$start/4096)) count=\$(( (0x\$end-0x\$start)/4096 )) 2>/dev/null
+            echo "seg \$i \$start $(stat -c %s /data/local/tmp/x_\$i.bin)"
+          done < /data/local/tmp/g.txt
+          echo done > /data/local/tmp/done
+          EOF
+          $A push d.sh /data/local/tmp/d.sh
+          $A shell 'chmod 777 /data/local/tmp/d.sh; rm -f /data/local/tmp/x_*.bin /data/local/tmp/done'
+          $A shell 'nohup sh /data/local/tmp/d.sh >/dev/null 2>&1 &'
+          for i in $(seq 1 30); do
+            d=$($A shell 'cat /data/local/tmp/done 2>/dev/null' | tr -d '\r')
+            [ "$d" = "done" ] && break
+            sleep 4
+          done
+          $A shell 'cat /data/local/tmp/dbg.txt; ls -l /data/local/tmp/*.bin | head -3'
+          mkdir -p ../out
+          $A pull /data/local/tmp/pid.maps ../out/ >/dev/null 2>&1
+          $A pull /data/local/tmp/g.txt ../out/ >/dev/null 2>&1
+          for f in $($A shell 'ls /data/local/tmp/x_*.bin' | tr -d '\r'); do $A pull "$f" ../out/ >/dev/null 2>&1; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: live-dump
+          path: out/
+      - name: summary
+        run: |
+          du -sh out; ls out | head
