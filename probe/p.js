@@ -574,6 +574,20 @@
             }});
             setInterval(function(){ L('hb'); }, 400);
           }
+          if(MODE == 'za3'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function where(a){ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }
+            function bts(c){ try{ return Thread.backtrace(c, Backtracer.FUZZY).map(where).join(' < '); }catch(e){ return 'nobt'; } }
+            L('=== za3');
+            Java.perform(function(){
+              try{ Java.use('tlb.z').a.overload('java.lang.String').implementation=function(a){
+                L('ZACODE ['+a+'] from '+where(this.context ? this.context.pc : ptr(0)));
+                L(' ZABT '+bts(this.context));
+              }; L('za ok'); }catch(e){ L('za fail '+e); }
+            });
+            setInterval(function(){ L('hb'); }, 700);
+          }
           if(MODE == 'ex'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
