@@ -1,0 +1,99 @@
+name: mod-boot
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "URL of the modded base APK"
+        required: true
+      abi:
+        description: "arm64-v8a or armeabi-v7a"
+        default: "arm64-v8a"
+      settle:
+        description: "seconds to wait before screenshots"
+        default: "60"
+jobs:
+  run:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq android-tools-adb curl
+      - name: binder
+        run: |
+          sudo modprobe binder_linux
+          sudo mkdir -p /dev/binderfs
+          sudo mount -t binder binder /dev/binderfs
+      - name: redroid
+        run: |
+          docker pull redroid/redroid:14.0.0-latest
+          docker run -d --name redroid --privileged \
+            -v /dev/binderfs:/dev/binderfs \
+            -p 127.0.0.1:5555:5555 --memory 6g \
+            redroid/redroid:14.0.0-latest \
+            androidboot.redroid_gpu_mode=guest \
+            androidboot.redroid_width=1280 androidboot.redroid_height=720 \
+            androidboot.redroid_dpi=240 androidboot.use_memfd=true
+          for i in $(seq 1 50); do
+            sleep 3
+            s=$(timeout 10 docker exec redroid getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+            echo "boot try $i [$s]"
+            [ "$s" = "1" ] && break
+          done
+          [ "$(timeout 10 docker exec redroid getprop sys.boot_completed | tr -d '\r')" = "1" ] || { docker logs redroid | tail -20; exit 1; }
+          timeout 10 docker exec redroid sh -c 'getprop ro.product.cpu.abilist'
+      - name: apk
+        run: |
+          mkdir -p apk && cd apk
+          stock="https://github.com/m37374788-sys/bs-lab/releases/download/v70888"
+          abi="${{ inputs.abi }}"
+          case "$abi" in
+            arm64-v8a) split=config.arm64_v8a-70888.apk ;;
+            armeabi-v7a) split=config.armeabi_v7a-70888.apk ;;
+            *) echo "bad abi"; exit 1 ;;
+          esac
+          curl -sL -o mod.apk "${{ inputs.base_url }}"
+          for f in "$split" config.xhdpi-70888.apk config.en-70888.apk install_time_asset_pack-70888.apk; do
+            curl -sL -O "$stock/$f" || echo "fail $f"
+          done
+          ls -l; curl -sL -o /dev/null -w "mod http=%{http_code}\n" "${{ inputs.base_url }}"
+      - name: install and run
+        run: |
+          timeout 20 adb connect 127.0.0.1:5555
+          timeout 30 adb -s 127.0.0.1:5555 wait-for-device
+          adb -s 127.0.0.1:5555 root || true
+          sleep 4
+          for i in $(seq 1 15); do
+            adb connect 127.0.0.1:5555 >/dev/null 2>&1
+            id=$(timeout 10 adb -s 127.0.0.1:5555 shell id 2>/dev/null | tr -d '\r')
+            case "$id" in *uid=0*) break;; esac
+            sleep 2
+          done
+          A="timeout 400 adb -s 127.0.0.1:5555"
+          cd apk
+          $A install-multiple --abi ${{ inputs.abi }} -r -g mod.apk config.*.apk install_time_asset_pack-70888.apk 2>&1 | tail -3
+          timeout 20 adb -s 127.0.0.1:5555 shell 'dumpsys package com.supercell.brawlstars | grep -E "primaryCpuAbi|versionName"'
+          timeout 10 adb -s 127.0.0.1:5555 logcat -c
+          timeout 20 adb -s 127.0.0.1:5555 shell 'am start -n com.supercell.brawlstars/.GameApp' 2>&1 | tail -1
+          sleep ${{ inputs.settle }}
+          timeout 30 adb -s 127.0.0.1:5555 exec-out screencap -p > ../mod_main.png 2>/dev/null || true
+          echo "pid=$(timeout 10 adb -s 127.0.0.1:5555 shell pidof com.supercell.brawlstars | tr -d '\r')"
+          timeout 20 adb -s 127.0.0.1:5555 shell 'dumpsys window | grep -E "mCurrentFocus|mFocusedApp"' || true
+      - name: logs
+        if: always()
+        run: |
+          A="timeout 60 adb -s 127.0.0.1:5555"
+          $A logcat -d -v threadtime > logcat.txt 2>/dev/null || true
+          $A shell 'for f in /data/tombstones/tombstone_*; do echo "== $f"; cat $f; done' > ts.txt 2>&1 || true
+          $A exec-out screencap -p > final.png 2>/dev/null || true
+          grep -c BSMod logcat.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mod
+          path: |
+            mod_main.png
+            final.png
+            logcat.txt
+            ts.txt
