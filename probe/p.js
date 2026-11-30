@@ -1229,6 +1229,32 @@
             });
             setInterval(function(){ L('hb'); }, 900);
           }
+          if(MODE == 'ab3'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function tasks(){ try{ var d=new File('/proc/self/task','r'); }catch(e){}
+              var out='';
+              try{ var ls=File.readAllText ? null : null; }catch(e){}
+              try{ var f=new File('/proc/self/task','r'); }catch(e){}
+              try{
+                var fd=File.opendir ? null : null;
+              }catch(e){}
+              return out; }
+            function comm(tid){ try{ return new File('/proc/self/task/'+tid+'/comm','r').readAll().toString().trim(); }catch(e){ return '?'; } }
+            var a=E('abort');
+            L('=== ab3 abort='+a);
+            if(a) Interceptor.attach(a,{onEnter:function(){
+              var tid=Process.getCurrentThreadId();
+              L('ABORT tid='+tid+' comm='+comm(tid)+' lr='+where(this.returnAddress)+' ctxpc='+where(this.context.pc));
+              L('  bt '+bt(this.context));
+              try{ var st=Java.use('java.lang.Thread').currentThread().getStackTrace(); for(var i=0;i<Math.min(st.length,6);i++) L('  j '+st[i]); }catch(e){ L('  jfail '+e); }
+            }});
+            var x=E('exit'); L('exit='+x);
+            if(x) Interceptor.attach(x,{onEnter:function(o){ L('EXIT code='+o[0]+' tid='+Process.getCurrentThreadId()+' bt '+bt(this.context)); }});
+            var xd=E('_exit'); L('_exit='+xd);
+            if(xd) Interceptor.attach(xd,{onEnter:function(o){ L('_EXIT code='+o[0]+' tid='+Process.getCurrentThreadId()+' bt '+bt(this.context)); }});
+            setInterval(function(){ L('hb '+Process.getCurrentThreadId()); },2000);
+          }
           if(MODE == 'ab2'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
