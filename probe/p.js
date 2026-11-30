@@ -22,6 +22,20 @@
               try{ console.log('  A '+Array.from(new Uint8Array(a[0].readByteArray(32))).map(function(x){return ('0'+x.toString(16)).slice(-2);}).join('')+'  B '+Array.from(new Uint8Array(a[1].readByteArray(32))).map(function(x){return ('0'+x.toString(16)).slice(-2);}).join('')); }catch(e){}
             }});
           }
+          if(MODE == 'mem2'){
+            function hx(p,n){ var b=new Uint8Array(p.readByteArray(n)); var o=[]; for(var i=0;i<b.length;i++) o.push(('0'+b[i].toString(16)).slice(-2)); return o.join(''); }
+            var ec=E('memcmp'); console.log('memcmp='+ec);
+            if(ec) Interceptor.attach(ec,{onEnter:function(a){
+              var n=a[2].toInt32(); if(n<8||n>4096) return;
+              var m=inside(this.returnAddress); if(!m) return;
+              if(cnt++>300) return;
+              var A='',B=''; try{ A=hx(a[0],Math.min(n,96)); }catch(x){} try{ B=hx(a[1],Math.min(n,96)); }catch(x){}
+              console.log('MEMCMP n='+n+' '+m);
+              console.log('  A '+A);
+              console.log('  B '+B);
+            }});
+            setInterval(function(){console.log('hb');},500);
+          }
           if(MODE == 'java'){
             var done = {};
             var jt = setInterval(function(){
