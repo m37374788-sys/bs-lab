@@ -1325,6 +1325,56 @@
             });
             setInterval(function(){ L('hb'); }, 900);
           }
+          if(MODE == 'dl2'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function where(a){ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }
+            L('=== dl2');
+            var mod=null, pend=[], iv=null, armed=false;
+            function tryAttach(name, addr, hooks){
+              if(!hooks[name]) return;
+              try{ Interceptor.attach(addr, hooks[name]); L('ok '+name); delete hooks[name]; }catch(e){}
+            }
+            function start(){
+              if(iv) return;
+              var hooks={
+                rep:{onEnter:function(a){ var mm=Process.findModuleByAddress(this.returnAddress);
+                    var off = mm && /libsupercell/.test(mm.name) ? this.returnAddress.sub(mm.base).toInt32() : -1;
+                    if(off<0) return;
+                    var s=''; try{ s=a[1].readCString(); }catch(x){ s='?'; }
+                    L('REPORT ['+s+'] from 0x'+off.toString(16));
+                    try{ L(' bt '+Thread.backtrace(this.context,Backtracer.FUZZY).slice(0,12).map(where).join(' < ')); }catch(x){}
+                  }},
+                fmt:{onEnter:function(a){ var mm=Process.findModuleByAddress(this.returnAddress);
+                    var off = mm && /libsupercell/.test(mm.name) ? this.returnAddress.sub(mm.base).toInt32() : -1;
+                    if(off<0) return; L('FMT from 0x'+off.toString(16)+' r0='+a[0]+' r1='+a[1]+' r2='+a[2]);
+                  }},
+                ver:{onEnter:function(a){ this.st=mod.base.add(0x4c621e); L('VERIFY enter state='+this.st.readU32()); },
+                     onLeave:function(r){ L('VERIFY leave ret='+r+' state='+this.st.readU32()); }},
+                ab:{onEnter:function(){ var ra=this.returnAddress; var mm=Process.findModuleByAddress(ra);
+                     if(mm && /libsupercell/.test(mm.name)) L('ABORT from '+where(ra)+' state='+mod.base.add(0x4c621e).readU32()); }}
+              };
+              var e=Module.findExportByName('libsupercell_brawlstars.so','JNI_OnLoad');
+              if(e) try{ Interceptor.attach(e,{onEnter:function(a){ L('JOL enter'); try{ L(' bt '+Thread.backtrace(this.context,Backtracer.FUZZY).slice(0,8).map(where).join(' < ')); }catch(x){} },
+                onLeave:function(r){ L('JOL ret='+r); }}); L('ok JOL'); }catch(x){ L('jol fail'); }
+              var ab=E('abort'); if(ab) hooks.ab.ptr=ab;
+              iv=setInterval(function(){
+                try{ tryAttach('rep', mod.base.add(0xffe38), hooks);
+                     tryAttach('fmt', mod.base.add(0xffce4), hooks);
+                     tryAttach('ver', mod.base.add(0x3205a4), hooks);
+                     if(ab && !armed){ try{ Interceptor.attach(ab,hooks.ab); armed=true; L('ok abort'); }catch(x){} }
+                     if(!hooks.rep && !hooks.fmt && !hooks.ver && armed) clearInterval(iv);
+                }catch(x){}
+              }, 3);
+            }
+            ['android_dlopen_ext','dlopen'].forEach(function(fn){
+              var f=Module.findExportByName(null,fn); if(!f) return;
+              Interceptor.attach(f,{onEnter:function(a){ try{ this.p=a[0].readCString(); }catch(e){ this.p=null; } },
+                onLeave:function(){ if(this.p && /libsupercell_brawlstars/.test(this.p)) {
+                  mod=Process.findModuleByName('libsupercell_brawlstars.so'); L('loaded base='+(mod&&mod.base)); if(mod) start(); } }});
+            });
+            setInterval(function(){ L('hb'); }, 900);
+          }
           if(MODE == 'ex'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
