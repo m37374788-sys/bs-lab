@@ -342,6 +342,20 @@ jobs:
             }});
             setInterval(function(){console.log('hb');},1000);
           }
+          if('${{ inputs.mode }}' == 'za'){
+            setTimeout(function(){
+              Java.perform(function(){
+                try{
+                  var z=Java.use('tlb.z');
+                  z.a.overload('java.lang.String').implementation=function(a){
+                    console.log('ZA code='+a+' bt='+Thread.backtrace(null, Backtracer.FUZZY).map(function(x){var m=Process.findModuleByAddress(x);return m?m.name+'!0x'+x.sub(m.base).toString(16):String(x);}).join(' < '));
+                  };
+                  console.log('za hooked');
+                }catch(e){ console.log('za fail '+e); }
+              });
+            }, 300);
+            setInterval(function(){console.log('hb');},1000);
+          }
           function loghook(name, isPrint){
             var p = E(name);
             if(!p){ console.log('nohook '+name); return; }
