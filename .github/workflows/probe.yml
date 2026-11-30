@@ -8,16 +8,24 @@ jobs:
     steps:
       - name: arch and cpu
         run: |
-          uname -m; nproc; free -g; df -h / /mnt 2>/dev/null | tail -2
-          grep -o -m1 -E 'sha_ni|asimd|aes' /proc/cpuinfo | sort -u | tr '\n' ' '
+          uname -m; uname -r; nproc; free -g; df -h / | tail -1
+          grep -o -m1 -E 'sha_ni|asimd|aes' /proc/cpuinfo | sort -u | tr '\n' ' '; echo
       - name: binder
         run: |
-          sudo modprobe binder_linux 2>&1 || echo "no module"
-          ls /dev/binder* 2>&1
+          set +e
+          echo "--- config ---"
+          sudo sh -c 'zcat /proc/config.gz 2>/dev/null | grep -i BINDER; grep -i BINDER /boot/config-$(uname -r)'
+          echo "--- module present? ---"
+          ls /lib/modules/$(uname -r)/kernel/drivers/android/ 2>&1
+          sudo modprobe binder_linux; echo "modprobe rc=$?"
+          echo "--- binderfs ---"
           sudo mkdir -p /dev/binderfs
-          sudo mount -t binder binder /dev/binderfs 2>&1 && echo BINDERFS_OK && ls /dev/binderfs
-          lsmod | grep -i binder
+          sudo mount -t binder binder /dev/binderfs; echo "mount rc=$?"
+          ls -l /dev/binderfs /dev/binder* 2>&1 | head
       - name: docker
         run: |
+          set +e
           docker version --format '{{.Server.Version}}'
-          docker run --rm --privileged alpine sh -c 'echo PRIVILEGED_OK; ls /dev | head -5'
+          docker run --rm --privileged alpine sh -c 'echo PRIVILEGED_OK; ls /dev | head -5' 2>&1 | tail -3
+          curl -s -o /dev/null -w "dockerhub=%{http_code}\n" https://registry-1.docker.io/v2/
+          curl -s -o /dev/null -w "ghcr=%{http_code}\n" https://ghcr.io/v2/
