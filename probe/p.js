@@ -1062,6 +1062,52 @@
             });
             setInterval(function(){ L('hb'); }, 700);
           }
+          if(MODE == 'lg2'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function where(a){ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }
+            L('=== lg2');
+            Java.perform(function(){
+              try{
+                var Log=Java.use('android.util.Log');
+                ['e','w','i','d'].forEach(function(k){
+                  Log[k].overloads.forEach(function(ov){
+                    try{ ov.implementation=function(a,b,c){
+                      var r=ov.call(this,a,b,c);
+                      try{
+                        var tag=String(a);
+                        if(/Report|SHIELD|Promon|tlb/i.test(tag)){
+                          L('LOG['+k+'] tag='+tag+' msg='+String(b));
+                          var th=Java.use('java.lang.Thread').currentThread();
+                          var st=th.getStackTrace();
+                          for(var i=0;i<Math.min(st.length,14);i++) L('   at '+st[i].toString());
+                        }
+                      }catch(e){}
+                      return r;
+                    }; }catch(e){}
+                  });
+                });
+                L('log hooked');
+                var cl=Java.enumerateLoadedClassesSync();
+                var cands=cl.filter(function(n){ return /^tlb\./.test(n); });
+                L('tlb classes: '+cands.join(','));
+                cands.forEach(function(n){
+                  try{ var C=Java.use(n);
+                    ['a','b'].forEach(function(m){
+                      if(!C[m]) return;
+                      C[m].overloads.forEach(function(ov){ try{
+                        ov.implementation=function(){ var args=Array.prototype.slice.call(arguments).map(String).join('|');
+                          L('CALL '+n+'.'+m+'('+args+')');
+                          try{ var th=Java.use('java.lang.Thread').currentThread(); var st=th.getStackTrace();
+                            for(var i=0;i<Math.min(st.length,12);i++) L('    j '+st[i].toString()); }catch(e){}
+                          return ov.apply(this, arguments); }; }catch(e){} });
+                    });
+                  }catch(e){}
+                });
+              }catch(e){ L('fail '+e); }
+            });
+            setInterval(function(){ L('hb'); }, 900);
+          }
           if(MODE == 'ex'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
