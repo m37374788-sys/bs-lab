@@ -79,56 +79,36 @@ jobs:
           $A shell 'cat /data/local/tmp/fs.log; netstat -ltn 2>/dev/null | grep 27042' || true
           cat > hook.js <<'EOF'
           setInterval(function(){ if(Process.findModuleByName && Process.findModuleByName('libg.so')) console.log('alive'); }, 5000);
-          function mods(){ return Process.enumerateModules().map(function(m){return m.name;}).join(','); }
-          setTimeout(function(){ console.log('MODULES: '+mods()); }, 800);
-          setTimeout(function(){ console.log('MODULES2: '+mods()); }, 2500);
-          function inside(p){
-            var ms = Process.enumerateModules();
-            for (var i=0;i<ms.length;i++){ var m=ms[i];
-              if(/libg\.so|libsupercell_brawlstars\.so/.test(m.name) && p.compare(m.base)>=0 && p.compare(m.base.add(m.size))<0) return m.name; }
-            return null;
-          }
+          var ranges = [];
+          function refresh(){ ranges=[]; Process.enumerateModules().forEach(function(m){
+            if(/libg\.so|libsupercell_brawlstars\.so/.test(m.name)) ranges.push([m.base, m.base.add(m.size), m.name]); }); }
+          setInterval(refresh, 1000); refresh();
+          function inside(p){ for(var i=0;i<ranges.length;i++){ if(p.compare(ranges[i][0])>=0 && p.compare(ranges[i][1])<0) return ranges[i][2]; } return null; }
           var cnt = 0;
           function hook(name){
             var p = Module.findGlobalExportByName ? Module.findGlobalExportByName(name) : Module.findExportByName(null, name);
             if(!p){ console.log('no '+name); return; }
-            Interceptor.attach(p, {
-              onEnter: function(args){
-                this.m = inside(this.returnAddress);
-                if(!this.m) return;
-                var n = args[2].toInt32(); if(n<8 || n>96) return;
-                if(cnt++ > 60) return;
-                var bt = Thread.backtrace(this.context, Backtracer.ACCURATE).slice(0,6).map(function(a){
-                  var mm = Process.findModuleByAddress(a); return mm ? mm.name+'!'+a.sub(mm.base) : a; }).join(' < ');
-                console.log('HIT '+name+' n='+n+' in='+this.m+' bt='+bt);
-                console.log('  A: '+hexdump(args[0],{length:Math.min(n,64),ansi:false}).replace(/\n/g,'\n     '));
-                console.log('  B: '+hexdump(args[1],{length:Math.min(n,64),ansi:false}).replace(/\n/g,'\n     '));
-              }
-            });
+            Interceptor.attach(p, { onEnter: function(a){
+              var m = inside(this.returnAddress); if(!m) return;
+              var n = a[2].toInt32(); if(n<12) return;
+              if(cnt++ > 200) return;
+              var bt = Thread.backtrace(this.context, Backtracer.ACCURATE).slice(0,5).map(function(x){
+                var mm = Process.findModuleByAddress(x); return mm ? mm.name+'!'+x.sub(mm.base) : x; }).join(' < ');
+              console.log('HIT '+name+' n='+n+' in='+m+' bt='+bt);
+              if(n<=64){ console.log('  A '+hexdump(a[0],{length:n,ansi:false}).replace(/\n/g,' | '));
+                          console.log('  B '+hexdump(a[1],{length:n,ansi:false}).replace(/\n/g,' | ')); }
+            }});
           }
-          if ("${{ inputs.memhooks }}" == "1") ['memcmp','strncmp','strcmp','memcpy'].forEach(hook);
+          ['memcmp','strncmp','strcmp','bcmp'].forEach(hook);
           (function(){
             var w = Module.findGlobalExportByName ? Module.findGlobalExportByName('__android_log_write') : Module.findExportByName(null,'__android_log_write');
-            if(w) Interceptor.attach(w,{ onEnter:function(a){
-              try{ var t=a[1].readCString(); var m=a[2].readCString(); if(t) console.log('LOGC ['+t+'] '+m); }catch(e){}
-            }});
+            if(w) Interceptor.attach(w,{ onEnter:function(a){ try{ var t=a[1].readCString(); var m=a[2].readCString(); if(t&&/Report|Promon|SHIELD|egl|Supercell|libg/i.test(t+' '+m)) console.log('LOGC ['+t+'] '+m); }catch(e){} }});
             var p2 = Module.findGlobalExportByName ? Module.findGlobalExportByName('__android_log_print') : Module.findExportByName(null,'__android_log_print');
-            if(p2) Interceptor.attach(p2,{ onEnter:function(a){
-              try{
-                var f=a[2].readCString()||'';
-                var vals=[];
-                for(var i=3;i<6;i++){ try{ var q=a[i]; if(q.compare(ptr(0x10000))>0){ var st=q.readCString(); vals.push(st); } else vals.push(q.toString()); }catch(e){ vals.push(q.toString()); } }
-                console.log('LOGP '+f+' | '+vals.join(' , '));
-              }catch(e){}
-            }});
+            if(p2) Interceptor.attach(p2,{ onEnter:function(a){ try{
+              var f=a[2].readCString()||''; if(!/Signer|Stamp|EOCD|Report|libg|hash|Load|load/i.test(f)) return;
+              var vals=[]; for(var i=3;i<6;i++){ try{ var q=a[i]; var st=q.readCString(); vals.push(st); }catch(e){ vals.push(a[i].toString()); } }
+              console.log('LOGP '+f+' | '+vals.join(' , ')); }catch(e){} }});
           })();
-          Java.perform(function(){
-            ['e','w','i','d'].forEach(function(lvl){
-              try{ var L=Java.use('android.util.Log'); var m=L[lvl].overload('java.lang.String','java.lang.String');
-                m.implementation=function(t,msg){ var s=t+' : '+msg; if(/Report|Promon|SHIELD|libg|Signer/i.test(s)) console.log('LOG '+s); return m.call(L,t,msg); };
-              }catch(e){}
-            });
-          });
           console.log('script ready');
           EOF
           $A push hook.js /data/local/tmp/hook.js >/dev/null
