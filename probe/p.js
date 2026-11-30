@@ -932,6 +932,39 @@
             });
             setInterval(function(){ L('hb'); }, 600);
           }
+          if(MODE == 'ck6'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function where(a){ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }
+            function hx(p,n){ try{ return Array.from(new Uint8Array(p.readByteArray(Math.min(n,64)))).map(function(x){return('0'+x.toString(16)).slice(-2);}).join(' '); }catch(e){ return 'err'; } }
+            function u32(a){ try{ return String(a.readU32()); }catch(e){ return 'err'; } }
+            L('=== ck6');
+            var e=E('abort');
+            if(e) Interceptor.attach(e,{onEnter:function(a){
+              var ra=this.returnAddress; var mm=Process.findModuleByAddress(ra);
+              var off = mm && /libsupercell/.test(mm.name) ? ra.sub(mm.base).toInt32() : -1;
+              if(off!==0x1f85b7) return;
+              var m=mm, sp=this.context.sp;
+              L('--- abort hit');
+              try{ L(' litA@1f860c='+u32(m.base.add(0x1f860c))+' litB@1f8614='+u32(m.base.add(0x1f8614)));
+                   var a1=m.base.add(0x1f84f4).add(m.base.add(0x1f860c).readU32());
+                   var b1=m.base.add(0x1f859c).add(m.base.add(0x1f8614).readU32());
+                   L(' computedA='+where(a1)+' computedB='+where(b1));
+              }catch(x){ L(' calc err '+x); }
+              for(var o=0x4b30c8;o<=0x4b30e0;o+=4){
+                try{ var v=m.base.add(o).readU32(); var pv=ptr(v);
+                  L(' ['+o.toString(16)+']='+v.toString(16)+' -> '+where(pv)+' mem '+hx(pv,8)); }catch(x){ L(' ['+o.toString(16)+'] err'); }
+              }
+              try{ var ua=m.base.add(0x4b30d6).readU32(); L(' unaligned@d6='+ua.toString(16)+' -> '+where(ptr(ua))+' mem '+hx(ptr(ua),8)); }catch(x){ L(' ua err '+x); }
+              try{ var ub=m.base.add(0x4b30da).readU32(); L(' unaligned@da='+ub.toString(16)+' -> '+where(ptr(ub))); }catch(x){}
+              try{ var s54=sp.add(0x54).readPointer(); L(' sp54='+s54+' -> '+where(s54)+' mem '+hx(s54,8)); }catch(x){ L(' sp54 err '+x); }
+              try{ L(' sp frame: '+hx(sp,0x58)); }catch(x){}
+              try{ var v3=m.base.add(0x499850); L(' veneer3='+hx(v3,12)); var v4=m.base.add(0x499860); L(' veneer4='+hx(v4,12)); }catch(x){}
+              try{ var r0v=m.base.add(0xf11f4); L(' f11f4 mem '+hx(r0v,8)); }catch(x){}
+              try{ L(' bt '+Thread.backtrace(this.context, Backtracer.FUZZY).slice(0,8).map(where).join(' < ')); }catch(x){}
+            }});
+            setInterval(function(){ L('hb'); }, 600);
+          }
           if(MODE == 'ex'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
