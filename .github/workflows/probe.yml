@@ -1,0 +1,23 @@
+name: probe
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - name: arch and cpu
+        run: |
+          uname -m; nproc; free -g; df -h / /mnt 2>/dev/null | tail -2
+          grep -o -m1 -E 'sha_ni|asimd|aes' /proc/cpuinfo | sort -u | tr '\n' ' '
+      - name: binder
+        run: |
+          sudo modprobe binder_linux 2>&1 || echo "no module"
+          ls /dev/binder* 2>&1
+          sudo mkdir -p /dev/binderfs
+          sudo mount -t binder binder /dev/binderfs 2>&1 && echo BINDERFS_OK && ls /dev/binderfs
+          lsmod | grep -i binder
+      - name: docker
+        run: |
+          docker version --format '{{.Server.Version}}'
+          docker run --rm --privileged alpine sh -c 'echo PRIVILEGED_OK; ls /dev | head -5'
