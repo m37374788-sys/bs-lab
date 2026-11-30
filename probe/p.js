@@ -441,6 +441,32 @@
               Interceptor.attach(e,{onEnter:function(a){ L('LIB '+n+' a0='+a[0]+' a1='+a[1]+' a2='+a[2]+' from '+where(this.returnAddress)); }}); });
             setInterval(function(){ L('hb'); }, 400);
           }
+          if(MODE == 'bt9'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function where(a){ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }
+            L('=== bt9');
+            var names={};
+            ['android_dlopen_ext','dlopen'].forEach(function(n){
+              var e=E(n); if(!e) return;
+              Interceptor.attach(e,{onEnter:function(a){ try{ this.nm=a[0].readCString(); }catch(e){ this.nm='?'; } },
+                onLeave:function(r){
+                  if(!this.nm || !/libsupercell/.test(this.nm)) return;
+                  var m=Process.findModuleByName('libsupercell_brawlstars.so'); if(!m) return;
+                  Interceptor.attach(m.base.add(0x49a3a0),{onEnter:function(a){
+                    var sg=a[2].toInt32(); var td=a[1].toInt32();
+                    L('PLT tid='+td+' sig='+sg+' self='+Process.getCurrentThreadId());
+                    if(names[td]===undefined && sg===9){ try{ names[td]=new File('/proc/self/task/'+td+'/comm','r').readLine(); }catch(e){ names[td]='?'; } }
+                    L(' bt '+Thread.backtrace(this.context, Backtracer.FUZZY).map(where).join(' < '));
+                    if(sg===9){ this.context.r0=ptr(0); this.context.pc=this.returnAddress; }
+                  },onLeave:function(){ }});
+                  L('hooked plt');
+                }});
+            });
+            ['exit_group','exit','_exit','kill','tgkill'].forEach(function(n){ var e=E(n); if(!e) return;
+              Interceptor.attach(e,{onEnter:function(a){ L('LIB '+n+' a0='+a[0]+' a1='+a[1]+' a2='+a[2]+' bt '+Thread.backtrace(this.context, Backtracer.FUZZY).map(where).join(' < ')); }}); });
+            setInterval(function(){ L('hb'); }, 400);
+          }
           if(MODE == 'ex'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
