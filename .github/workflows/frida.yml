@@ -5,6 +5,9 @@ on:
       base_url:
         description: "mod apk url"
         default: "https://dl.weak-elm.boxd.sh/mod.apk"
+      memhooks:
+        description: "1 = hook mem* too"
+        default: "0"
       settle:
         description: "seconds after launch"
         default: "90"
@@ -103,7 +106,7 @@ jobs:
               }
             });
           }
-          ['memcmp','strncmp','strcmp','memcpy'].forEach(hook);
+          if ("${{ inputs.memhooks }}" == "1") ['memcmp','strncmp','strcmp','memcpy'].forEach(hook);
           (function(){
             var w = Module.findGlobalExportByName ? Module.findGlobalExportByName('__android_log_write') : Module.findExportByName(null,'__android_log_write');
             if(w) Interceptor.attach(w,{ onEnter:function(a){
