@@ -1325,7 +1325,7 @@
             });
             setInterval(function(){ L('hb'); }, 900);
           }
-          if(MODE == 'dl2'){
+          if(MODE == 'dl3'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
             function where(a){ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }
@@ -1354,9 +1354,6 @@
                 ab:{onEnter:function(){ var ra=this.returnAddress; var mm=Process.findModuleByAddress(ra);
                      if(mm && /libsupercell/.test(mm.name)) L('ABORT from '+where(ra)+' state='+mod.base.add(0x4c621e).readU32()); }}
               };
-              var e=Module.findExportByName('libsupercell_brawlstars.so','JNI_OnLoad');
-              if(e) try{ Interceptor.attach(e,{onEnter:function(a){ L('JOL enter'); try{ L(' bt '+Thread.backtrace(this.context,Backtracer.FUZZY).slice(0,8).map(where).join(' < ')); }catch(x){} },
-                onLeave:function(r){ L('JOL ret='+r); }}); L('ok JOL'); }catch(x){ L('jol fail'); }
               var ab=E('abort'); if(ab) hooks.ab.ptr=ab;
               iv=setInterval(function(){
                 try{ tryAttach('rep', mod.base.add(0xffe38), hooks);
