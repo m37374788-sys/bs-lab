@@ -632,6 +632,35 @@
             });
             setInterval(function(){ L('hb'); }, 600);
           }
+          if(MODE == 'ck'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function where(a){ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }
+            function hx(p,n){ try{ return Array.from(new Uint8Array(p.readByteArray(Math.min(n,96)))).map(function(x){return('0'+x.toString(16)).slice(-2);}).join(''); }catch(e){ return 'err'; } }
+            function pr(p,n){ try{ var b=new Uint8Array(p.readByteArray(Math.min(n,96))); var o=''; for(var i=0;i<b.length;i++){o+=(b[i]>=32&&b[i]<127)?String.fromCharCode(b[i]):'.';} return o; }catch(e){ return 'err'; } }
+            L('=== ck');
+            var got=0;
+            ['android_dlopen_ext','dlopen'].forEach(function(n){
+              var e2=E(n); if(!e2) return;
+              Interceptor.attach(e2,{onEnter:function(a){ try{ this.nm=a[0].readCString(); }catch(e){ this.nm='?'; } },
+                onLeave:function(r){
+                  if(got || !this.nm || !/libsupercell/.test(this.nm)) return;
+                  var m=Process.findModuleByName('libsupercell_brawlstars.so'); if(!m) return; got=1;
+                  function at(off,label){ return function(){
+                    var r0=this.context.r0, r1=this.context.r1, r2=this.context.r2, r3=this.context.r3;
+                    L(label+' r0='+r0+' r1='+r1+' r2='+r2+' r3='+r3+' pc ret='+where(this.returnAddress));
+                    try{ if(r0.compare(0x10000)>0) L('  r0: '+hx(r0,96)+' |'+pr(r0,96)+'|'); }catch(e){}
+                    try{ if(r1.compare(0x10000)>0) L('  r1: '+hx(r1,96)+' |'+pr(r1,96)+'|'); }catch(e){}
+                    try{ L('  bt '+Thread.backtrace(this.context, Backtracer.FUZZY).map(where).join(' < ')); }catch(e){}
+                  }; }
+                  [[0x1f8594,'BEFORE'],[0x1f859e,'CMP'],[0x1f85b2,'ABORTSITE'],[0x1f85b6,'AFTERAB']].forEach(function(x){
+                    try{ Interceptor.attach(m.base.add(x[0]),{onEnter:at(x[0],x[1])}); }catch(e){ L('hook fail '+x[1]+' '+e); }
+                  });
+                  L('hooked ck');
+                }});
+            });
+            setInterval(function(){ L('hb'); }, 500);
+          }
           if(MODE == 'ex'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
