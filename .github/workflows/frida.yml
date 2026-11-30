@@ -13,10 +13,11 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 40
     steps:
+      - uses: actions/checkout@v4
       - name: deps
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq android-tools-adb curl xz-utils
+          sudo apt-get install -y -qq android-tools-adb curl xz-utils zipalign apksigner
           python3 -m venv /tmp/v && /tmp/v/bin/pip -q install "frida-tools==13.7.1" "frida==16.5.9" 2>&1|tail -2
           V=16.5.9
           curl -sL -o /tmp/fs.xz https://github.com/frida/frida/releases/download/$V/frida-server-$V-android-arm64.xz
@@ -45,9 +46,11 @@ jobs:
       - name: apk
         run: |
           mkdir -p apk && cd apk
-          stock="${{ github.repository }}/releases/download/v70888"
+          stock="https://github.com/m37374788-sys/bs-lab/releases/download/v70888"
           for f in config.armeabi_v7a-70888.apk config.xhdpi-70888.apk config.en-70888.apk install_time_asset_pack-70888.apk; do
-            curl -sL -O "https://github.com/$stock/$f"
+            curl -sL -O "$stock/$f" || echo "fail $f"
+            zipalign -f -p 4 "$f" "$f.al"
+            apksigner sign --ks ../keys/mod.jks --ks-pass pass:modpass --key-pass pass:modpass --ks-key-alias mod --out "$f" "$f.al" || echo "sign fail $f"
           done
           curl -sL -o mod.apk "${{ inputs.base_url }}"
           ls -l
