@@ -75,10 +75,11 @@ jobs:
             start=\${line%%-*}
             rest=\${line#*-}
             end=\${rest%% *}
-            dd if=/proc/\$p/mem of=/data/local/tmp/x_\$i.bin bs=4096 skip=\$((0x\$start/4096)) count=\$(( (0x\$end-0x\$start)/4096 )) 2>>/data/local/tmp/dd.err
-            if [ ! -s /data/local/tmp/x_\$i.bin ]; then
-              dd if=/proc/\$p/mem of=/data/local/tmp/x_\$i.bin bs=1 skip=\$((0x\$start)) count=\$((0x\$end-0x\$start)) 2>>/data/local/tmp/dd.err
-            fi
+            hi=\${start%????}
+            lo=\${start#????}
+            skip=\$((0x\$hi*16 + 0x\$lo/4096))
+            cnt=\$(( (0x\$end-0x\$start)/4096 ))
+            dd if=/proc/\$p/mem of=/data/local/tmp/x_\$i.bin bs=4096 skip=\$skip count=\$cnt 2>>/data/local/tmp/dd.err
             echo "seg \$i \$start size \$(stat -c %s /data/local/tmp/x_\$i.bin)"
           done < /data/local/tmp/g.txt
           echo done > /data/local/tmp/done
