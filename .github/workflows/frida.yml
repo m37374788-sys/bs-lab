@@ -180,6 +180,7 @@ jobs:
           $A logcat -d > ../out/logcat.txt || true
           $A shell 'logcat -b crash -d' > ../out/crash.txt || true
           $A shell 'ls -lt /data/tombstones 2>/dev/null | head -5' > ../out/tomb.txt || true
+          for f in $($A shell 'ls -t /data/tombstones/tombstone_* 2>/dev/null | grep -v "\.pb$" | head -2' | tr -d '\r'); do $A pull "$f" ../out/ >/dev/null 2>&1; done
           $A shell 'dmesg | tail -30' > ../out/dmesg.txt || true
           $A pull /data/data/com.supercell.brawlstars/cache/sc_dump.bin ../out/ >/dev/null 2>&1 || true
           $A pull /data/data/com.supercell.brawlstars/cache/hook.log ../out/ >/dev/null 2>&1 || true

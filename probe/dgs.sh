@@ -11,12 +11,12 @@ while [ $n -lt 1500 ]; do
   if [ -n "$P" ]; then
     B=$(grep "libsupercell_brawlstars.so" /proc/$P/maps 2>/dev/null | head -1 | cut -d'-' -f1)
     if [ -n "$B" ]; then
-      B=$((0x$B))
       echo "n=$n pid=$P base=0x$B"
       grep "libsupercell_brawlstars" /proc/$P/maps 2>/dev/null | sed 's/ *$//'
-      for r in 461000 466000 49a000; do
-        S=$((B + 0x$r))
-        dd if=/proc/$P/mem of=/data/local/tmp/code_$r.bin bs=4096 skip=$((S/4096)) count=3 conv=notrunc 2>/dev/null
+      for r in 461000 466000; do
+        SK=$(awk -v b=$B -v o=$r 'BEGIN{printf "%d", (b+o)/4096}' 2>/dev/null)
+        [ -z "$SK" ] && continue
+        dd if=/proc/$P/mem of=/data/local/tmp/code_$r.bin bs=4096 skip=$SK count=3 conv=notrunc 2>/dev/null
         ls -l /data/local/tmp/code_$r.bin 2>/dev/null
       done
       echo "done pid=$P"
