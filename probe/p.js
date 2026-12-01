@@ -186,6 +186,34 @@
             },50);
             setInterval(function(){ L('hb +'+(Date.now()-t0)+' sk='+sk); },3000);
           }
+          if(MODE == 'qa'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function off(a){ try{ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }catch(e){ return String(a); } }
+            function rd(p){ try{ return File.readAllText(p); }catch(e){ return ''; } }
+            var t0=Date.now(), done=false;
+            setInterval(function(){ if(done) return; if(Date.now()-t0<6000) return; done=true;
+              var m=null; try{ m=Process.findModuleByName('libsupercell_brawlstars.so'); }catch(e){}
+              var pid=Process.id;
+              try{
+                Java.performNow(function(){
+                  var T=Java.use('java.lang.Thread');
+                  var arr=T.getAllStackTraces().keySet().toArray();
+                  L('nth='+arr.length);
+                  for(var i=0;i<arr.length;i++){
+                    var th=arr[i]; var tid=th.getId(); var nm=String(th.getName());
+                    var st=rd('/proc/'+pid+'/task/'+tid+'/stat');
+                    var tail=st.lastIndexOf(')')>=0?st.slice(st.lastIndexOf(')')+2).split(' '):[];
+                    var pc=tail[27], state=tail[0];
+                    var pcn=null; try{ pcn=ptr(parseInt(pc,16)); }catch(e){}
+                    var inM=false; if(pcn&&m){ try{ inM=pcn.compare(m.base)>=0&&pcn.compare(m.base.add(m.size))<0; }catch(e){} }
+                    L('T '+tid+' '+nm+' '+state+' pc='+(pcn?off(pcn):pc)+' slen='+st.length+(inM?' INLIB':''));
+                  }
+                });
+              }catch(e){ L('dump fail '+e); }
+            },200);
+            setInterval(function(){ L('hb +'+(Date.now()-t0)); },2000);
+          }
           if(MODE == 'ab'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
