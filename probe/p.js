@@ -1437,6 +1437,15 @@
             });
             setInterval(function(){ L('hb'); },3000);
           }
+          if(MODE == 'mp2'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function off(a){ try{ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }catch(e){ return String(a); } }
+            var t0=Date.now(), n=0;
+            try{ var m=E('mprotect'); Interceptor.attach(m,{onEnter:function(a){ var c=off(this.returnAddress); if(c.indexOf('libsupercell')<0) return; if(n++>400) return; L('MPROT '+a[0]+' len='+a[1].toInt32()+' prot='+a[2].toInt32()+' +'+(Date.now()-t0)+' call='+c); }}); L('h mp'); }catch(e){ L('f '+e); }
+            System.puts = null;
+            setInterval(function(){ L('hb +'+(Date.now()-t0)); },2000);
+          }
           if(MODE == 'rwx'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
