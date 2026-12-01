@@ -186,6 +186,23 @@
             },50);
             setInterval(function(){ L('hb +'+(Date.now()-t0)+' sk='+sk); },3000);
           }
+          if(MODE == 'pc'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function off(a){ try{ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }catch(e){ return String(a); } }
+            var t0=Date.now(), done=false;
+            setInterval(function(){ if(done) return; if(Date.now()-t0<6000) return; done=true;
+              var pid=Process.id;
+              [pid].forEach(function(tid){
+                var st=''; try{ st=File.readAllText('/proc/'+pid+'/stat'); }catch(e){ L('rd err '+e); return; }
+                var rp=st.lastIndexOf(')'); var f=st.slice(rp+2).split(' ');
+                var pc=parseInt(f[27],16), sp=parseInt(f[26],16), kst=parseInt(f[28],16);
+                L('main state='+f[0]+' st='+f[2]+' pc='+(pc?off(ptr(pc)):'0')+' sp=0x'+sp.toString(16)+' kst=0x'+kst.toString(16));
+                if(pc){ try{ var m=Process.findModuleByAddress(ptr(pc)); if(m){ var d=ptr(pc).sub(24).readByteArray(64); L('bytes@-24='+Array.from(new Uint8Array(d)).map(function(b){return ('0'+b.toString(16)).slice(-2);}).join(' ')); } }catch(e){ L('byterr '+e); } }
+              });
+            },200);
+            setInterval(function(){ L('hb +'+(Date.now()-t0)); },2000);
+          }
           if(MODE == 'qa'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
