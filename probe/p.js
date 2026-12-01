@@ -3631,7 +3631,7 @@
                   if(s<4 && nlog<3000 && start<plain.byteLength){
                     var size=Math.min(0x10000, plain.byteLength-start);
                     Memory.protect(B.add(start), size, 'rwx');
-                    B.add(start).write(plain.slice(start, start+size));
+                    Memory.writeByteArray(B.add(start), new Uint8Array(plain, start, size));
                     if(nlog<900) L('S '+off.toString(16)+' pc='+pc+' start='+start.toString(16)+' n='+s);
                   }else if(nlog<900) L('R '+off.toString(16)+' pc='+pc+' n='+s);
                   return true;
