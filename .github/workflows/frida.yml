@@ -143,6 +143,13 @@ jobs:
             wait
             cp /tmp/dg.log ../out/dg.txt || true
             set -e
+          elif [ '${{ inputs.mode }}' = 'env' ]; then
+            set +e
+            $A shell 'getprop | grep -iE "debuggable|secure|qemu|goldfish|ranchu|hardware|build.type|props" ' > ../out/env.txt 2>&1
+            $A shell 'ls -l /system/xbin/su /system/bin/su /sbin/su /debug_ramdisk/su 2>&1; which su; mount | grep -iE "magisk|supersu"' >> ../out/env.txt 2>&1
+            $A shell 'am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' >> ../out/env.txt 2>&1
+            set -e
+            for k in 3 6 12 20; do sleep $k; echo "== t$k" >> ../out/env.txt; $A shell 'pidof com.supercell.brawlstars' >> ../out/env.txt 2>&1; done
           elif [ '${{ inputs.mode }}' = 'pi' ]; then
             set +e
             $A push ../probe/pmi.sh /data/local/tmp/pmi.sh >/dev/null 2>&1
