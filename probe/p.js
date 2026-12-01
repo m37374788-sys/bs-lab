@@ -186,6 +186,27 @@
             },50);
             setInterval(function(){ L('hb +'+(Date.now()-t0)+' sk='+sk); },3000);
           }
+          if(MODE == 'js2'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            var t0=Date.now();
+            function st(){ try{ return Java.use('android.util.Log').getStackTraceString(Java.use('java.lang.Throwable').$new()); }catch(e){ return ' sterr '+e; } }
+            try{ Java.performNow(function(){
+              L('js2 ready');
+              try{ var R=Java.use('java.lang.Runtime');
+                R.exit.implementation=function(a){ L('J Runtime.exit('+a+') +'+(Date.now()-t0)+st()); return this.exit(a); };
+                L('h Runtime.exit'); }catch(e){ L('f Runtime.exit '+e); }
+              try{ var G=Java.use('com.supercell.titan.GameApp');
+                G.killGame.implementation=function(){ L('J killGame +'+(Date.now()-t0)+st()); return this.killGame(); };
+                L('h killGame'); }catch(e){ L('f killGame '+e); }
+              try{ var PR=Java.use('android.os.Process');
+                PR.killProcess.implementation=function(a){ L('J killProcess('+a+') +'+(Date.now()-t0)+st()); return this.killProcess(a); };
+                L('h killProcess'); }catch(e){ L('f killProcess '+e); }
+              try{ var T=Java.use('java.lang.Thread'); var D=Java.use('java.lang.Thread$UncaughtExceptionHandler');
+                L('ok'); }catch(e){ L('f thread '+e); }
+            }); }catch(e){ L('perform fail '+e); }
+            setInterval(function(){ L('hb +'+(Date.now()-t0)); },3000);
+          }
           if(MODE == 'ex3'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
