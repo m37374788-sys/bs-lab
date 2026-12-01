@@ -120,6 +120,16 @@ jobs:
             for f in $($A shell 'ls /data/local/tmp/code_*.bin 2>/dev/null' | tr -d '\r'); do $A pull "$f" ../out/ >/dev/null 2>&1; done
             for f in $($A shell 'ls -t /data/anr/anr_* 2>/dev/null | head -2' | tr -d '\r'); do $A pull "$f" ../out/ >/dev/null 2>&1; done
             set -e
+          elif [ '${{ inputs.mode }}' = 'pm' ]; then
+            set +e
+            $A push ../probe/pms.sh /data/local/tmp/pms.sh >/dev/null 2>&1
+            $A shell 'chmod 755 /data/local/tmp/pms.sh'
+            $A shell 'sh /data/local/tmp/pms.sh' > /tmp/dg.log 2>&1 &
+            sleep 2
+            $A shell 'am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' > /tmp/frida.out 2>&1 &
+            wait
+            cp /tmp/dg.log ../out/dg.txt || true
+            set -e
           elif [ '${{ inputs.mode }}' = 'dp' ]; then
             set +e
             $A push ../probe/dump4.sh /data/local/tmp/dump4.sh >/dev/null 2>&1
