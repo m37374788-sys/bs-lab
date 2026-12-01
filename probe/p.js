@@ -3339,7 +3339,7 @@
             if(sc) Interceptor.attach(sc,{onEnter:function(a){ var n=a[0].toInt32(); L('SYS '+n+' ra='+where(this.returnAddress)); }});
             setInterval(function(){ L('hb'); }, 300);
           }
-          if(MODE == 'dis'){
+          if(MODE == 'dis' || MODE == 'dis2'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
             var B=null, n=0;
