@@ -192,9 +192,10 @@
             function off(a){ try{ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }catch(e){ return String(a); } }
             var t0=Date.now(), done=false;
             setInterval(function(){ if(done) return; if(Date.now()-t0<6000) return; done=true;
-              var m=null; try{ m=Process.findModuleByName('libsupercell_brawlstars.so'); }catch(e){}
+              var m=null; try{ m=Process.findModuleByName('libsupercell_brawlstars.so'); }catch(e){ L('mf '+e); }
               if(!m){ L('nomod'); return; }
-              Process.enumerateThreads().forEach(function(t){
+              var ths=null; try{ ths=Process.enumerateThreads(); L('ths='+ths.length); }catch(e){ L('enum err '+e); return; }
+              ths.forEach(function(t){
                 var pc=null; try{ pc=t.context.pc; }catch(e){}
                 if(!pc) return;
                 var inM=false; try{ inM = pc.compare(m.base)>=0 && pc.compare(m.base.add(m.size))<0; }catch(e){}
