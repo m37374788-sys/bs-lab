@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# watch app threads: wchan/syscall of every task at two instants
+# watch app threads: wchan/syscall of every task at several instants
 P=
 i=0
 while [ $i -lt 400 ]; do
@@ -10,11 +10,15 @@ while [ $i -lt 400 ]; do
 done
 echo "pid=$P"
 [ -z "$P" ] && exit 0
+sleep 1
+P=$(pidof com.supercell.brawlstars)
+echo "pid2=$P"
+[ -z "$P" ] && exit 0
 n=0
 while [ $n -lt 120 ]; do
   al=$(pidof com.supercell.brawlstars)
   echo "n=$n $(date +%H:%M:%S.%N) alive=$al"
-  if [ "$n" = "4" ] || [ "$n" = "15" ] || [ "$n" = "40" ]; then
+  if [ "$n" = "2" ] || [ "$n" = "10" ] || [ "$n" = "30" ]; then
     for t in /proc/$P/task/*; do
       tid=${t##*/}
       st=$(awk '{print $3}' $t/stat 2>/dev/null)
