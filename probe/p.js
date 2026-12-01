@@ -1443,14 +1443,16 @@
             function off(a){ try{ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }catch(e){ return String(a); } }
             var t0=Date.now(), done=false;
             try{ var o=E('android_dlopen_ext'); Interceptor.attach(o,{onEnter:function(a){ try{ L('DLOPEN '+a[0].readCString()); }catch(e){} },onLeave:function(){ if(done) return; try{ var m=Process.findModuleByName('libsupercell_brawlstars.so'); if(!m) return; Memory.protect(m.base, 0x49a000, 'rwx'); done=true; L('RWX done base='+m.base); }catch(e){ L('rwx fail '+e); } }}); L('h dlopen'); }catch(e){ L('f '+e); }
+            try{ var g=Process.findModuleByName('libsupercell_brawlstars.so'); }catch(e){}
+            var hooked=false;
+            setInterval(function(){ if(hooked) return; var m=null; try{ m=Process.findModuleByName('libsupercell_brawlstars.so'); }catch(e){} if(!m) return; hooked=true; try{ Interceptor.attach(m.base.add(0x4616f4).or(1),{onEnter:function(a){ L('W4616f4 r0='+a[0]+' r1='+a[1]+' r2='+a[2]+' tid='+Process.getCurrentThreadId()); }}); L('h 4616f4'); }catch(e){ L('f '+e); } },50);
             Process.setExceptionHandler(function(d){ try{
               var pc=d.context.pc;
               L('EXC addr='+d.address+' pc='+off(pc)+' lr='+off(d.context.lr)+' r0='+d.context.r0+' r2='+d.context.r2);
               L('  mempc '+pc.readByteArray(24).__proto__ ? '' : '');
-              var u8=new Uint8Array(pc.readByteArray(24)); var h=''; for(var i=0;i<u8.length;i++) h+=('0'+u8[i].toString(16)).slice(-2)+' ';
-              L('  bytes '+h);
-              var u2=new Uint8Array(ptr(pc).sub(0x20).readByteArray(32)); var h2=''; for(var i=0;i<u2.length;i++) h2+=('0'+u2[i].toString(16)).slice(-2)+' ';
-              L('  bytes-20 '+h2);
+              var m=Process.findModuleByName('libsupercell_brawlstars.so');
+              var st=m.base.add(0x466b00);
+              for(var k=0;k<4;k++){ var p2=st.add(k*0x40); var u2=new Uint8Array(p2.readByteArray(0x40)); var h2=''; for(var i=0;i<u2.length;i++) h2+=('0'+u2[i].toString(16)).slice(-2)+' '; L('  '+p2.sub(m.base)+' '+h2); }
             }catch(e){ L('exc err '+e); } return false; });
             setInterval(function(){ L('hb +'+(Date.now()-t0)); },2000);
           }
