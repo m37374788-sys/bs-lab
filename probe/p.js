@@ -186,6 +186,23 @@
             },50);
             setInterval(function(){ L('hb +'+(Date.now()-t0)+' sk='+sk); },3000);
           }
+          if(MODE == 'ex4'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function off(a){ try{ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }catch(e){ return String(a); } }
+            var t0=Date.now(), done=false;
+            function mk(nm,addr){ try{ Interceptor.attach(addr,{onEnter:function(a){
+              L('X '+nm+' r0='+a[0]+' +'+(Date.now()-t0)+' bt='+Thread.backtrace(this.context,Backtracer.FUZZY).slice(0,16).map(off).join(' < '));
+              try{ Thread.sleep(1.5); }catch(e){}
+            }}); L('h '+nm); }catch(e){ L('f '+nm+' '+e); } }
+            setInterval(function(){ if(done) return; var m=null; try{ m=Process.findModuleByName('libsupercell_brawlstars.so'); }catch(e){} if(!m) return; done=true;
+              mk('stub_exit_group', m.base.add(0x456650));
+              ['exit','_exit','abort','raise','kill','tgkill','killpg'].forEach(function(n){
+                var f=Module.findExportByName(null,n); if(f) mk(n+'@libc', f); else L('miss '+n);
+              });
+            },50);
+            setInterval(function(){ L('hb +'+(Date.now()-t0)); },3000);
+          }
           if(MODE == 'js2'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
