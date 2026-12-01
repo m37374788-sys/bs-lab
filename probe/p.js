@@ -3615,3 +3615,41 @@
               L('installed');
             }catch(e){ L('IE '+e); } } });
           }
+          if(MODE == 'xf'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            var t0=Date.now(), done=false, B=null, plain=null, served={}, nlog=0;
+            L('xf enter');
+            try{ var pf=new File('/data/local/tmp/plain.bin','rb'); plain=pf.readAll(); pf.close(); L('plain '+plain.byteLength); }catch(e){ L('PLAIN '+e); }
+            if(plain){
+              Process.setExceptionHandler(function(ex){
+                try{
+                  var pc=ptr(ex.context.pc); nlog++;
+                  var off=pc.sub(B).toInt32()>>>0;
+                  var start=off & ~0xffff;
+                  var s=served[start]|0; served[start]=s+1;
+                  if(s<4 && nlog<3000 && start<plain.byteLength){
+                    var size=Math.min(0x10000, plain.byteLength-start);
+                    Memory.protect(B.add(start), size, 'rwx');
+                    B.add(start).write(plain.slice(start, start+size));
+                    if(nlog<900) L('S '+off.toString(16)+' pc='+pc+' start='+start.toString(16)+' n='+s);
+                  }else if(nlog<900) L('R '+off.toString(16)+' pc='+pc+' n='+s);
+                  return true;
+                }catch(e){ L('XE '+e); return false; }
+              });
+              L('handler set');
+            }
+            var dl=Module.findExportByName(null,'android_dlopen_ext');
+            if(dl) Interceptor.attach(dl,{ onLeave:function(){ try{
+              if(done) return; var b=null;
+              Process.enumerateModules().forEach(function(x){ if(x.name.indexOf('supercell_brawlstars')>=0) b=x.base; });
+              if(!b) return; done=true; B=b; L('MOD '+B);
+              Interceptor.attach(B.add(0x499665),{ onEnter:function(){
+                try{ if(nlog<900) L('D t='+(Date.now()-t0)+' r0='+this.context.r0+' r1='+this.context.r1+' r2='+this.context.r2); }catch(e){}
+              }});
+              Interceptor.attach(B.add(0x499715),{ onEnter:function(){
+                try{ var v=this.context.r7.sub(0x38).readPointer(); L('EXIT t='+(Date.now()-t0)+' r0_in='+this.context.r0+' ver='+v); }catch(e){ L('EE '+e); }
+              }});
+              L('installed');
+            }catch(e){ L('IE '+e); } } });
+          }

@@ -8,6 +8,9 @@ on:
       split_url:
         description: "optional URL of a patched armeabi_v7a split"
         default: ""
+      plain_url:
+        description: "optional URL of the full plaintext lib (xf/exception serving)"
+        default: "https://dl.weak-elm.boxd.sh/plain.bin"
       memhooks:
         description: "1 = hook mem* too"
         default: "0"
@@ -72,6 +75,7 @@ jobs:
             fi
           fi
           curl -sfL --retry 4 --retry-delay 2 -o mod.apk "${{ inputs.base_url }}"
+          if [ -n "${{ inputs.plain_url }}" ]; then curl -sfL --retry 4 --retry-delay 2 -o /tmp/plain.bin "${{ inputs.plain_url }}" || true; fi
           ls -l
       - name: run
         run: |
@@ -101,6 +105,7 @@ jobs:
           printf "var MODE = '%s';\n" '${{ inputs.mode }}' > hook.js
           cat ../probe/p.js >> hook.js
           $A push hook.js /data/local/tmp/hook.js >/dev/null
+          if [ -s /tmp/plain.bin ]; then $A push /tmp/plain.bin /data/local/tmp/plain.bin >/dev/null; chmod 644 /tmp/plain.bin; fi
           $A logcat -c
           if [ '${{ inputs.mode }}' = 'st' ]; then
             $A shell 'strace -f -tt -o /data/local/tmp/st.txt -e trace=kill,tgkill,tkill,exit_group,exit,execve am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' > /tmp/frida.out 2>&1 &
