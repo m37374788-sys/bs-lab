@@ -3620,7 +3620,7 @@
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
             var t0=Date.now(), done=false, B=null, plain=null, served={}, nlog=0;
             L('xf enter');
-            try{ var pf=new File('/data/local/tmp/plain.bin','rb'); plain=pf.readAll(); pf.close(); L('plain '+plain.byteLength); }catch(e){ L('PLAIN '+e); }
+            try{ plain=File.readAllBytes('/data/local/tmp/plain.bin'); L('plain '+plain.byteLength); }catch(e){ L('PLAIN '+e); }
             if(plain){
               Process.setExceptionHandler(function(ex){
                 try{
