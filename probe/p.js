@@ -3409,7 +3409,7 @@
             var m=null,t0=Date.now(),done=false,last='';
             var n=0;
             function tick(){
-              if(n<90){ n++; if(n%15==1){ var nm=''; try{ Process.enumerateModules().forEach(function(x){ if(x.name.indexOf('super')>=0||x.name.indexOf('brawl')>=0) nm+=x.name+'@'+x.base+' '; }); }catch(e){ nm='E'+e; } L('tk'+n+' m='+m+' cands='+nm); } }
+              if(n<90){ n++; if(n%5==1){ var nm=''; try{ Process.enumerateModules().forEach(function(x){ if(x.name.indexOf('super')>=0||x.name.indexOf('brawl')>=0) nm+=x.name+'@'+x.base+' '; }); }catch(e){ nm='E'+e; } L('tk'+n+' m='+m+' cands='+nm); } }
               if(!m){ try{ m=Process.findModuleByName('libsupercell_brawlstars.so'); }catch(e){ if(n<5) L('fmE '+e); } }
               if(m){
                 if(!done){ done=true; L('MOD '+m.base);
