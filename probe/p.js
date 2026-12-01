@@ -165,6 +165,32 @@
             }});
             setInterval(function(){ console.log('hb'); }, 500);
           }
+          if(MODE == 'js'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            Java.perform(function(){
+              L('js ready');
+              try{
+                var P2=Java.use('android.os.Process');
+                P2.sendSignal.implementation=function(a,b){
+                  L('SEND pid='+a+' sig='+b+' from '+this.__class__);
+                  try{ L(' jstack\n'+Java.use('android.util.Log').getStackTraceString(Java.use('java.lang.Throwable').$new())); }catch(e){ L(' jst '+e); }
+                  return this.sendSignal(a,b);
+                };
+                L('h sendSignal');
+              }catch(e){ L('f sendSignal '+e); }
+              try{
+                var R=Java.use('java.lang.Runtime');
+                R.exit.implementation=function(a){ L('RUNTIME.exit '+a); try{ L(' jstack'+Java.use('android.util.Log').getStackTraceString(Java.use('java.lang.Throwable').$new())); }catch(e){} return this.exit(a); };
+                L('h exit');
+              }catch(e){ L('f exit '+e); }
+              try{
+                var PR=Java.use('android.os.Process');
+                PR.killProcess.implementation=function(a){ L('KILLPROC '+a); try{ L(' jstack'+Java.use('android.util.Log').getStackTraceString(Java.use('java.lang.Throwable').$new())); }catch(e){} return this.killProcess(a); };
+              }catch(e){ L('f killProcess '+e); }
+            });
+            setInterval(function(){ L('hb'); },2000);
+          }
           if(MODE == 'vn'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
