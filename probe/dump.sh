@@ -1,20 +1,27 @@
 #!/system/bin/sh
-# copy the mapped libsupercell_brawlstars.so out of the live process
+# copy every mapped segment of libsupercell_brawlstars.so out of the live process
 n=0
-while [ $n -lt 200 ]; do
+while [ $n -lt 300 ]; do
   P=$(pidof com.supercell.brawlstars 2>/dev/null)
   [ -z "$P" ] && P=$(ps -A -o PID,NAME 2>/dev/null | awk '/brawlstars/ {print $1; exit}')
   if [ -n "$P" ]; then
-    L=$(grep -m1 "libsupercell_brawlstars.so" /proc/$P/maps 2>/dev/null)
-    if [ -n "$L" ]; then
-      echo "pid=$P line=$L"
-      grep "libsupercell_brawlstars" /proc/$P/maps | head -8
-      S=$(echo "$L" | cut -d'-' -f1)
-      E=$(echo "$L" | cut -d' ' -f1 | cut -d'-' -f2)
-      echo "start=$S end=$E"
-      dd if=/proc/$P/mem of=/data/local/tmp/libdump.bin bs=4096 skip=$((0x$S/4096)) count=$(( (0x$E-0x$S)/4096 )) 2>&1 | tail -2
+    M=$(grep "libsupercell_brawlstars" /proc/$P/maps 2>/dev/null)
+    if [ -n "$M" ]; then
+      B=$(echo "$M" | head -1 | cut -d'-' -f1)
+      B=$((0x$B))
+      echo "pid=$P base=0x$B"
+      echo "$M" | head -12
+      rm -f /data/local/tmp/libdump.bin
+      echo "$M" | while read -r line; do
+        R=$(echo "$line" | cut -d' ' -f1)
+        S=$((0x${R%%-*})); E=$((0x${R##*-}))
+        O=$(( (S - B) / 4096 + 1 ))
+        dd if=/proc/$P/mem of=/data/local/tmp/libdump.bin bs=4096 skip=$((S/4096)) count=$(( (E-S)/4096 )) seek=$O conv=notrunc 2>/dev/null
+        echo "seg $S-$E at page $O"
+      done
+      # empty first page so offsets line up with base
       ls -l /data/local/tmp/libdump.bin
-      echo "base=0x$S"
+      echo "base=0x$B"
       exit 0
     fi
   fi
