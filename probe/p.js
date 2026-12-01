@@ -186,6 +186,30 @@
             },50);
             setInterval(function(){ L('hb +'+(Date.now()-t0)+' sk='+sk); },3000);
           }
+          if(MODE == 'x6'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function off(a){ try{ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }catch(e){ return String(a); } }
+            L('x6 enter');
+            var hooked=false, nv=0;
+            function tryHook(){
+              if(hooked) return;
+              var m=null; try{ m=Process.findModuleByName('libsupercell_brawlstars.so'); }catch(e){}
+              if(!m) return; hooked=true; L('MOD');
+              var B=m.base;
+              function H(off,name,fn){ try{ Interceptor.attach(B.add(off+1), fn); L('h '+name); }catch(e){ L('f '+name+' '+e); } }
+              H(0x466cb0,'vcall',{ onEnter:function(){ this.t=this.context.r3; if(nv++<8) L('VCALL tgt='+off(this.t)+' tid='+this.threadId); }, onLeave:function(){ L('VCALL ret='+this.returnValue+' tgt='+off(this.t)); } });
+              H(0x466cd4,'setm1',{ onEnter:function(){ L('SET -1'); } });
+              H(0x466ce8,'epi',{ onEnter:function(){ L('EPI r0='+this.context.sp.add(8).readU32()); } });
+              H(0x1916cc,'rep',{ onEnter:function(){ L('REPORT16? id='+this.context.r0); } });
+              H(0x160246,'stub',{ onEnter:function(){ L('STUB16 code='+this.context.r0); } });
+              H(0x3205a4,'sm',{ onEnter:function(){ L('SM enter'); }, onLeave:function(){ L('SM leave'); } });
+            }
+            ['dlopen','android_dlopen_ext'].forEach(function(fn){
+              try{ var f=Module.getExportByName(null,fn); Interceptor.attach(f,{ onLeave:function(){ tryHook(); } }); }catch(e){}
+            });
+            setInterval(function(){ tryHook(); }, 100);
+          }
           if(MODE == 'x5'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
