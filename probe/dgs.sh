@@ -1,25 +1,29 @@
 #!/system/bin/sh
-# dump maps around the app lib at two instants
+# wait for the app, then dump its maps + the Promon VM code window
 getpid() {
   P=$(pidof com.supercell.brawlstars 2>/dev/null)
   [ -z "$P" ] && P=$(ps -A -o PID,NAME 2>/dev/null | awk '/brawlstars/ {print $1; exit}')
   echo "$P"
 }
 n=0
-while [ $n -lt 80 ]; do
+while [ $n -lt 1500 ]; do
   P=$(getpid)
   if [ -n "$P" ]; then
-    echo "n=$n pid=$P"
-    if [ "$n" = "3" ] || [ "$n" = "8" ]; then
-      L=$(grep -n "libsupercell_brawlstars.so" /proc/$P/maps 2>/dev/null | head -1 | cut -d: -f1)
-      echo "-- maps line $L total $(wc -l < /proc/$P/maps 2>/dev/null)"
-      if [ -n "$L" ]; then
-        awk -v s=$((L-1)) -v e=$((L+45)) 'NR>=s && NR<=e {print NR": "$0}' /proc/$P/maps 2>/dev/null | sed 's/ *$//'
-      fi
+    B=$(grep "libsupercell_brawlstars.so" /proc/$P/maps 2>/dev/null | head -1 | cut -d'-' -f1)
+    if [ -n "$B" ]; then
+      B=$((0x$B))
+      echo "n=$n pid=$P base=0x$B"
+      grep "libsupercell_brawlstars" /proc/$P/maps 2>/dev/null | sed 's/ *$//'
+      for r in 461000 466000 49a000; do
+        S=$((B + 0x$r))
+        dd if=/proc/$P/mem of=/data/local/tmp/code_$r.bin bs=4096 skip=$((S/4096)) count=3 conv=notrunc 2>/dev/null
+        ls -l /data/local/tmp/code_$r.bin 2>/dev/null
+      done
+      echo "done pid=$P"
+      exit 0
     fi
-  else
-    echo "n=$n alive="
   fi
-  sleep 0.3
+  sleep 0.05
   n=$((n+1))
 done
+echo "no lib found"
