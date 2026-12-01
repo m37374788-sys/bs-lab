@@ -3477,3 +3477,27 @@
               try{ var m=Process.findModuleByAddress(r); if(!m) L('MM ret='+r); }catch(e){}
             }});
           }
+          if(MODE == 'xm2'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function hx(p,n){ try{ var u=new Uint8Array(p.readByteArray(n)); var h=''; for(var i=0;i<u.length;i++) h+=('0'+u[i].toString(16)).slice(-2); return h; }catch(e){ return 'ERR'; } }
+            function pr(p){ try{ return Process.findRangeByAddress(p)? Process.findRangeByAddress(p).protection : '?'; }catch(e){ return 'E'; } }
+            var t0=Date.now(), done=false;
+            L('xm2 enter');
+            var dl=Module.findExportByName(null,'android_dlopen_ext');
+            if(dl) Interceptor.attach(dl,{ onLeave:function(){ try{
+              if(done) return; var B=null;
+              Process.enumerateModules().forEach(function(x){ if(x.name.indexOf('supercell_brawlstars')>=0) B=x.base; });
+              if(!B) return; done=true; L('MOD '+B);
+              var pg=B.add(0x466000);
+              Interceptor.attach(B.add(0x499665),{ onEnter:function(){
+                try{
+                  L('DISP t='+(Date.now()-t0)+' code='+hx(B.add(0x466c04),8)+' prot='+pr(B.add(0x466c04)));
+                  Memory.protect(pg, 4096, '---');
+                  L('PROTnone prot='+pr(B.add(0x466c04)));
+                  setTimeout(function(){ L('later code='+hx(B.add(0x466c04),8)+' prot='+pr(B.add(0x466c04))); }, 30);
+                }catch(e){ L('DE '+e); }
+              }});
+              L('installed');
+            }catch(e){ L('IE '+e); } } });
+          }

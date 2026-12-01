@@ -5,10 +5,11 @@
 # Entry word sits at in-page offset 0xc04 (3076).
 E=/data/local/tmp/pmerr
 PIDF() { pidof com.supercell.brawlstars 2>/dev/null; }
-n=0; last=""
+n=0; last=""; seen=""; gone=0
 while [ $n -lt 1500 ]; do
   P=$(PIDF)
   if [ -n "$P" ]; then
+    [ -z "$seen" ] && { seen=$P; echo "UP t=$n pid=$P"; }
     B=$(grep "libsupercell_brawlstars.so" /proc/$P/maps 2>/dev/null | head -1 | cut -d'-' -f1)
     if [ -n "$B" ]; then
       A=$(echo "$B" | awk 'function hx(h, d,i,c){ d=0; for(i=1;i<=length(h);i++){ c=index("0123456789abcdef", substr(h,i,1))-1; if(c<0)c=0; d=d*16+c } return d } { printf "%.0f", hx($0)+4615172 }')
@@ -22,6 +23,9 @@ while [ $n -lt 1500 ]; do
         last="$CUR"
       fi
     fi
+  elif [ -n "$seen" ] && [ $gone -eq 0 ]; then
+    echo "GONE t=$n"; gone=1
+    last=""
   fi
   n=$((n+1))
   sleep 0.004
