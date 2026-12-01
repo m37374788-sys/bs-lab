@@ -1,9 +1,9 @@
 #!/system/bin/sh
 # Poll the protection + content of the page holding the VM handler entry (base+0x466c04).
-# Logs a line only when something changes (prot or first 16 bytes).
+# Logs a line only when something changes (prot or content).
 PIDF() { pidof com.supercell.brawlstars 2>/dev/null; }
 n=0; last=""
-while [ $n -lt 1200 ]; do
+while [ $n -lt 1500 ]; do
   P=$(PIDF)
   if [ -n "$P" ]; then
     B=$(grep "libsupercell_brawlstars.so" /proc/$P/maps 2>/dev/null | head -1 | cut -d'-' -f1)
@@ -18,10 +18,10 @@ while [ $n -lt 1200 ]; do
           break
         fi
       done < /proc/$P/maps 2>/dev/null
-      BYTES=$(dd if=/proc/$P/mem bs=1 skip=$A count=16 2>/dev/null | od -An -tx1 | tr -d ' \n')
-      CUR="$PROT|$BYTES"
+      B64=$(dd if=/proc/$P/mem bs=1 skip=$A count=32 2>/dev/null | base64 | tr -d '\n')
+      CUR="$PROT|$B64"
       if [ "$CUR" != "$last" ]; then
-        echo "t=$n pid=$P base=0x$B prot=$PROT b=$BYTES"
+        echo "t=$n pid=$P base=0x$B prot=$PROT n=${#B64} b64=$B64"
         last="$CUR"
       fi
     fi
