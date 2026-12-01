@@ -1,19 +1,20 @@
 #!/system/bin/sh
-# sample app task states repeatedly, tolerate pid churn
+# dump maps around the app lib at two instants
 n=0
-while [ $n -lt 130 ]; do
+while [ $n -lt 90 ]; do
   P=$(pidof com.supercell.brawlstars)
   if [ -n "$P" ]; then
-    echo "n=$n $(date +%H:%M:%S.%N) pid=$P"
-    if [ "$n" -ge 3 ]; then
-      for t in /proc/$P/task/*; do
-        tid=${t##*/}
-        st=$(awk '{print $3}' $t/stat 2>/dev/null)
-        echo "   T $tid st=$st wchan=$(cat $t/wchan 2>/dev/null) sys=$(cat $t/syscall 2>/dev/null | cut -c1-70) comm=$(cat $t/comm 2>/dev/null)"
-      done
+    echo "n=$n pid=$P"
+    if [ "$n" = "3" ] || [ "$n" = "8" ]; then
+      L=$(grep -n "libsupercell_brawlstars.so" /proc/$P/maps 2>/dev/null | head -1 | cut -d: -f1)
+      echo "-- maps line $L"
+      if [ -n "$L" ]; then
+        awk -v s=$((L-1)) -v e=$((L+40)) 'NR>=s && NR<=e {print NR": "$0}' /proc/$P/maps | sed 's/ *$//'
+      fi
+      echo "-- total maps: $(wc -l < /proc/$P/maps)"
     fi
   else
-    echo "n=$n $(date +%H:%M:%S.%N) alive="
+    echo "n=$n alive="
   fi
   sleep 0.3
   n=$((n+1))
