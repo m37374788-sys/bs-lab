@@ -37,6 +37,14 @@ jobs:
           V=16.5.9
           curl -sL -o /tmp/fs.xz https://github.com/frida/frida/releases/download/$V/frida-server-$V-android-arm64.xz
           xz -d -f /tmp/fs.xz && chmod 755 /tmp/fs && /tmp/v/bin/frida --version
+          mkdir -p ~/.cache/frida
+          for A in arm arm64; do
+            curl -sL -o /tmp/g-$A.xz https://github.com/frida/frida/releases/download/$V/frida-gadget-$V-android-$A.so.xz
+            xz -d -f /tmp/g-$A.xz && chmod 644 /tmp/g-$A
+            cp /tmp/g-$A ~/.cache/frida/gadget-android-$A.so
+          done
+          cp /tmp/g-arm ~/.cache/frida/gadget-android-arm64.so
+          ls -l ~/.cache/frida/
       - name: binder
         run: |
           sudo modprobe binder_linux
