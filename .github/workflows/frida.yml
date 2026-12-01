@@ -88,7 +88,7 @@ jobs:
           A="timeout 400 adb -s 127.0.0.1:5555"
           cd apk
           mkdir -p ../out
-          if [ '${{ inputs.mode }}' = 'dk' ] || [ '${{ inputs.mode }}' = 'dk2' ] || [ '${{ inputs.mode }}' = 'dk3' ]; then
+          if [ '${{ inputs.mode }}' = 'dk' ] || [ '${{ inputs.mode }}' = 'dk2' ] || [ '${{ inputs.mode }}' = 'dk3' ] || [ '${{ inputs.mode }}' = 'dp' ]; then
             $A install-multiple -r -g mod.apk 2>&1 | tail -3
           else
             $A install-multiple --abi armeabi-v7a -r -g *.apk 2>&1 | tail -2
@@ -116,6 +116,15 @@ jobs:
             $A shell 'sh /data/local/tmp/dgs.sh' > /tmp/dg.log 2>&1 || true
             cp /tmp/dg.log ../out/dg.txt || true
             for f in $($A shell 'ls -t /data/anr/anr_* 2>/dev/null | head -2' | tr -d '\r'); do $A pull "$f" ../out/ >/dev/null 2>&1; done
+            set -e
+          elif [ '${{ inputs.mode }}' = 'dp' ]; then
+            set +e
+            $A push ../probe/dump4.sh /data/local/tmp/dump4.sh >/dev/null 2>&1
+            $A shell 'chmod 755 /data/local/tmp/dump4.sh'
+            $A shell 'am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' > /tmp/frida.out 2>&1 &
+            $A shell 'sh /data/local/tmp/dump4.sh' > /tmp/dg.log 2>&1 || true
+            cp /tmp/dg.log ../out/dg.txt || true
+            for b in $($A shell 'ls /data/local/tmp/libdump*.bin 2>/dev/null' | tr -d '\r'); do $A pull "$b" ../out/ >/dev/null 2>&1; done
             set -e
           elif [ '${{ inputs.mode }}' = 'dk3' ]; then
             set +e
