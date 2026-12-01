@@ -165,6 +165,34 @@
             }});
             setInterval(function(){ console.log('hb'); }, 500);
           }
+          if(MODE == 'ven'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function off(a){ try{ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }catch(e){ return String(a); } }
+            var t0=Date.now(), done=false;
+            setInterval(function(){ if(done) return; var m=null; try{ m=Process.findModuleByName('libsupercell_brawlstars.so'); }catch(e){} if(!m) return; done=true;
+              var n=0;
+              for(var o=0x499820; o<0x499cc0; o+=16){
+                try{
+                  var b=new Uint8Array(m.base.add(o).readByteArray(16));
+                  if(b[0]!=0x00||b[1]!=0xc6) continue;
+                  var ip=(m.base.add(o).toUInt32()+8)|0;
+                  var imm=(b[4]|(b[5]<<8)|(b[6]<<16)|(b[7]<<24))>>>0;
+                  var rot=((imm>>>8)&0xf)*2; var val=imm&0xff;
+                  var add=val!==0?(((val>>>rot)|(val<<(32-rot)))>>>0):0;
+                  ip=(ip+add)>>>0;
+                  var ldr=(b[8]|(b[9]<<8)|(b[10]<<16)|(b[11]<<24))>>>0;
+                  var loff=(ldr&0xfff);
+                  var laddr=(ip+loff)>>>0;
+                  var tgt='?'; try{ tgt=off(ptr(laddr).readPointer()); }catch(e){ tgt='unread'; }
+                  L('V +0x'+o.toString(16)+' slot=0x'+laddr.toString(16)+' -> '+tgt);
+                  n++;
+                }catch(e){}
+              }
+              L('ventotal '+n);
+            },60);
+            setInterval(function(){ L('hb +'+(Date.now()-t0)); },2000);
+          }
           if(MODE == 'kp2'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
