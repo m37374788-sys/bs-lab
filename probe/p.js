@@ -3407,8 +3407,10 @@
             function hx(p,n){ try{ var u=new Uint8Array(p.readByteArray(n)); var h=''; for(var i=0;i<u.length;i++) h+=('0'+u[i].toString(16)).slice(-2); return h; }catch(e){ return 'ERR'; } }
             L('xq2 enter');
             var m=null,t0=Date.now(),done=false,last='';
+            var n=0;
             function tick(){
-              if(!m){ try{ m=Process.findModuleByName('libsupercell_brawlstars.so'); }catch(e){} }
+              if(n<4){ n++; var mc='?'; try{ mc=Process.enumerateModules().length; }catch(e){ mc='E'+e; } L('tk'+n+' m='+m+' mods='+mc); }
+              if(!m){ try{ m=Process.findModuleByName('libsupercell_brawlstars.so'); }catch(e){ if(n<5) L('fmE '+e); } }
               if(m){
                 if(!done){ done=true; L('MOD '+m.base);
                   var B=m.base;
