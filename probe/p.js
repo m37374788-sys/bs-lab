@@ -1229,6 +1229,24 @@
             });
             setInterval(function(){ L('hb'); }, 900);
           }
+          if(MODE == 'vh'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function hx(p,n){ try{ var b=new Uint8Array(p.readByteArray(n)), o=''; for(var i=0;i<b.length;i++) o+=('0'+b[i].toString(16)).slice(-2); return o; }catch(e){ return 'ERR'; } }
+            var t=setInterval(function(){
+              var mods=Process.enumerateModules().filter(function(m){ return /libsupercell_brawlstars/.test(m.name); });
+              if(!mods.length) return; clearInterval(t);
+              var base=mods[0].base; L('=== vh base='+base);
+              try{ Interceptor.attach(base.add(0x325968).or(1),{
+                onEnter:function(a){
+                  var n=a[1].toInt32(); if(n<0||n>0x4000) n=0x100;
+                  L('HASH in len='+n+' ptr='+a[0]+' flag='+a[3]+' ctx='+a[2]+' data='+hx(a[0],Math.min(n,0x180)));
+                  this.ctx=a[2];
+                },
+                onLeave:function(r){ L('HASH ret='+r+' ctx='+hx(this.ctx,0x80)); }
+              }); L('hooked hash'); }catch(e){ L('fail '+e); }
+            },100);
+          }
           if(MODE == 'mem4'){
             var modsRange=null;
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
