@@ -92,7 +92,7 @@ jobs:
           A="timeout 400 adb -s 127.0.0.1:5555"
           cd apk
           mkdir -p ../out
-          if [ '${{ inputs.mode }}' = 'dk' ] || [ '${{ inputs.mode }}' = 'dk2' ] || [ '${{ inputs.mode }}' = 'dk3' ] || [ '${{ inputs.mode }}' = 'dp' ]; then
+          if [ '${{ inputs.mode }}' = 'dk' ] || [ '${{ inputs.mode }}' = 'dk2' ] || [ '${{ inputs.mode }}' = 'dk3' ]; then
             $A install-multiple -r -g mod.apk 2>&1 | tail -3
           else
             $A install-multiple --abi armeabi-v7a -r -g *.apk 2>&1 | tail -2
