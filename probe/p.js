@@ -3554,3 +3554,36 @@
               L('installed');
             }catch(e){ L('IE '+e); } } });
           }
+          if(MODE == 'xw'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            var LO=0x73000, HI=0x49a000, ST=0x1000, N=((HI-LO)/ST)|0;
+            var prev=null, t0=Date.now(), done=false, tick=0;
+            L('xw enter N='+N);
+            var dl=Module.findExportByName(null,'android_dlopen_ext');
+            if(dl) Interceptor.attach(dl,{ onLeave:function(){ try{
+              if(done) return; var B=null;
+              Process.enumerateModules().forEach(function(x){ if(x.name.indexOf('supercell_brawlstars')>=0) B=x.base; });
+              if(!B) return; done=true; L('MOD '+B);
+              Interceptor.attach(B.add(0x499581),{ onEnter:function(){ try{
+                L('JOL t='+(Date.now()-t0));
+                var iv=setInterval(function(){
+                  tick++;
+                  try{
+                    var buf=new Uint8Array(B.add(LO).readByteArray(HI-LO));
+                    var cur=new Uint8Array(N*4);
+                    for(var i=0;i<N;i++){ var o=i*ST; cur[i*4]=buf[o]; cur[i*4+1]=buf[o+1]; cur[i*4+2]=buf[o+2]; cur[i*4+3]=buf[o+3]; }
+                    if(!prev){ prev=cur; L('t='+(Date.now()-t0)+' tick='+tick+' snapshot'); }
+                    else{
+                      var fl=[], c=0;
+                      for(var i=0;i<N;i++){ if(cur[i*4]!=prev[i*4]||cur[i*4+1]!=prev[i*4+1]||cur[i*4+2]!=prev[i*4+2]||cur[i*4+3]!=prev[i*4+3]){ c++; if(fl.length<8) fl.push((LO+i*ST).toString(16)); } }
+                      prev=cur;
+                      if(c) L('t='+(Date.now()-t0)+' flips='+c+' '+fl.join(','));
+                    }
+                    if(tick>120) clearInterval(iv);
+                  }catch(e){ L('T '+e); }
+                },15);
+              }catch(e){ L('JOL '+e); } } });
+              L('installed');
+            }catch(e){ L('IE '+e); } } });
+          }
