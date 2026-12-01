@@ -137,6 +137,17 @@ jobs:
             wait
             cp /tmp/dg.log ../out/dg.txt || true
             set -e
+          elif [ '${{ inputs.mode }}' = 'pi' ]; then
+            set +e
+            $A push ../probe/pmi.sh /data/local/tmp/pmi.sh >/dev/null 2>&1
+            $A shell 'chmod 755 /data/local/tmp/pmi.sh'
+            $A shell 'rm -f /data/local/tmp/pi.done'
+            $A shell 'sh /data/local/tmp/pmi.sh' > /tmp/dg.log 2>&1 &
+            sleep 2
+            $A shell 'am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' > /tmp/frida.out 2>&1 &
+            wait
+            cp /tmp/dg.log ../out/dg.txt || true
+            set -e
           elif [ '${{ inputs.mode }}' = 'dp' ]; then
             set +e
             $A push ../probe/dump4.sh /data/local/tmp/dump4.sh >/dev/null 2>&1
