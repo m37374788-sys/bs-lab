@@ -195,7 +195,10 @@
             setInterval(function(){ if(done) return; if(Date.now()-t0<6000) return; done=true;
               var m=null; try{ m=Process.findModuleByName('libsupercell_brawlstars.so'); }catch(e){}
               var tids=[];
-              for(var i=1;i<1500;i++){ var rr=rd('/proc/self/task/'+i+'/stat'); if(rr) tids.push(String(i)); }
+              try{ L('selfstat='+File.readAllText('/proc/self/stat').slice(0,60)); }catch(e){ L('selfstat err '+e); }
+              try{ L('pidstat='+File.readAllText('/proc/'+Process.id+'/stat').slice(0,40)); }catch(e){ L('pidstat err '+e); }
+              try{ var bb=File.readAllBytes('/proc/'+Process.id+'/task'); L('taskdir bytes='+bb.length); }catch(e){ L('taskdir err '+e); }
+              for(var i=1;i<300;i++){ var rr=rd('/proc/self/task/'+i+'/stat'); if(rr) tids.push(String(i)); }
               L('nthreads='+tids.length);
               tids.forEach(function(tid){
                 var st=rd('/proc/self/task/'+tid+'/stat');
