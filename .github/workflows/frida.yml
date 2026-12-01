@@ -17,6 +17,9 @@ on:
       settle:
         description: "seconds after launch"
         default: "90"
+      nosign:
+        description: "1 = keep the original signature (stock test)"
+        default: "0"
       mode:
         description: "mem | java | none"
         default: "java"
@@ -65,13 +68,16 @@ jobs:
                 curl -sfL --retry 4 --retry-delay 2 -O "$stock/$f" && [ -s "$f" ] && break
                 sleep $((t*3)); rm -f "$f"
               done
+              if [ '${{ inputs.nosign }}' = '1' ]; then continue; fi
               zipalign -f -p 4 "$f" "$f.al"
               apksigner sign --ks ../keys/mod.jks --ks-pass pass:modpass --key-pass pass:modpass --ks-key-alias mod --out "$f" "$f.al" || echo "sign fail $f"
             done
             if [ -n "${{ inputs.split_url }}" ]; then
               curl -sfL --retry 4 --retry-delay 2 -o config.armeabi_v7a-70888.apk "${{ inputs.split_url }}"
+              if [ '${{ inputs.nosign }}' = '1' ]; then :; else
               zipalign -f -p 4 config.armeabi_v7a-70888.apk config.armeabi_v7a-70888.apk.al
               apksigner sign --ks ../keys/mod.jks --ks-pass pass:modpass --key-pass pass:modpass --ks-key-alias mod --out config.armeabi_v7a-70888.apk config.armeabi_v7a-70888.apk.al
+              fi
             fi
           fi
           curl -sfL --retry 4 --retry-delay 2 -o mod.apk "${{ inputs.base_url }}"
