@@ -192,16 +192,11 @@
             var t0=Date.now(), sent=false;
             function dumpAt(tag){
               try{ Java.performNow(function(){
-                var T=Java.use('java.lang.Thread');
-                var mp=T.getAllStackTraces();
-                var it=mp.entrySet().iterator();
-                while(it.hasNext()){
-                  var e=it.next(); var th=e.getKey(); var arr=e.getValue();
-                  var nm=String(th.getName());
-                  if(!/main|Thread-|Game|Supercell|tlb|Render|GL/i.test(nm)) continue;
-                  L(tag+' THREAD '+nm+' state='+th.getState());
-                  for(var i=0;i<arr.length && i<14;i++) L(tag+'   '+arr[i].toString());
-                }
+                var Lo=Java.use('android.os.Looper');
+                var mt=Lo.getMainLooper().getThread();
+                L(tag+' main state='+mt.getState());
+                var arr=mt.getStackTrace();
+                for(var i=0;i<arr.length && i<20;i++) L(tag+'   '+arr[i].toString());
               }); }catch(e){ L(tag+' dump fail '+e); }
             }
             setInterval(function(){ if(sent) return; if(Date.now()-t0<7000) return; sent=true; dumpAt('S7'); L('dumped'); },200);
