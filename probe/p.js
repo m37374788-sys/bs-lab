@@ -22,6 +22,28 @@
                 console.log('CALL '+n+' a0='+a[0]+' a1='+a[1]+' from='+(m||'ext')+' ret='+this.returnAddress+' bt='+bt(this.context));
               }});
             });
+            function hx(p,n){ try{ var b=new Uint8Array(p.readByteArray(n)); var o=[]; for(var i=0;i<b.length;i++) o.push(('0'+b[i].toString(16)).slice(-2)); return o.join(''); }catch(e){ return '?'; } }
+            ['memcmp','CRYPTO_memcmp','bcmp','strcmp','strncmp'].forEach(function(n){
+              var q = E(n); if(!q) return;
+              Interceptor.attach(q,{onEnter:function(a){
+                var m = inside(this.returnAddress); if(!m) return;
+                var n3 = (n=='strcmp'||n=='strncmp') ? 0 : a[2].toInt32();
+                if(n3 && (n3<8||n3>8192)) return;
+                if(cnt++>200) return;
+                console.log('CMP '+n+' n='+n3+' in='+m+' ret='+this.returnAddress);
+                console.log('  A '+hx(a[0], n3?Math.min(n3,64):48));
+                console.log('  B '+hx(a[1], n3?Math.min(n3,64):48));
+              }});
+            });
+            ['open','openat','fopen'].forEach(function(n){
+              var q = E(n); if(!q) return;
+              Interceptor.attach(q,{onEnter:function(a){
+                var m = inside(this.returnAddress); if(!m) return;
+                var s2 = (n=='openat'||n=='fopen') ? a[1] : a[0];
+                var v = sx(s2); if(v.indexOf('apk')<0 && v.indexOf('libsuper')<0 && v.indexOf('assets')<0) return;
+                console.log('OPEN '+n+' '+v+' in='+m);
+              }});
+            });
             try{ Java.perform(function(){
               var z = Java.use('tlb.z');
               z.a.overload('java.lang.String').implementation = function(s){
