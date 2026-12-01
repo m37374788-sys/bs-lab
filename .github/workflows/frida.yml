@@ -143,6 +143,14 @@ jobs:
             wait
             cp /tmp/dg.log ../out/dg.txt || true
             set -e
+          elif [ '${{ inputs.mode }}' = 'uo' ]; then
+            set +e
+            : > /tmp/frida.out
+            $A unroot >> /tmp/frida.out 2>&1
+            sleep 3
+            adb connect 127.0.0.1:5555 >/dev/null 2>&1
+            $A shell 'am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' >> /tmp/frida.out 2>&1
+            for k in 8 12 20 20; do sleep $k; echo "== t$k pid=$($A shell pidof com.supercell.brawlstars)" >> /tmp/frida.out 2>&1; $A shell 'logcat -b crash -d | tail -3' >> /tmp/frida.out 2>&1; done
           elif [ '${{ inputs.mode }}' = 'env2' ]; then
             set +e
             : > /tmp/frida.out
