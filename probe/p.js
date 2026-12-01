@@ -3443,3 +3443,37 @@
             L('dl '+dl);
             if(dl) Interceptor.attach(dl,{ onLeave:function(){ try{ install(); }catch(e){ L('IE '+e); } } });
           }
+          if(MODE == 'xs'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function modof(a){ try{ var m=Process.findModuleByAddress(a); return m? m.name+'@'+m.base : 'no'; }catch(e){ return 'E'; } }
+            L('xs enter');
+            var sa=Module.findExportByName(null,'sigaction');
+            L('sigaction '+sa);
+            var hooked={};
+            if(sa) Interceptor.attach(sa,{ onEnter:function(a){
+              try{
+                var sig=a[0].toInt32(); var act=a[1]; if(act.isNull()) { L('SA sig='+sig+' null'); return; }
+                var h=act.readPointer(); var fl=act.add(8).readU32();
+                L('SA sig='+sig+' h='+h+' flags=0x'+fl.toString(16)+' mod='+modof(h));
+                if(!h.isNull() && !hooked[h.toString()]){
+                  hooked[h.toString()]=1;
+                  try{ Interceptor.attach(h,{ onEnter:function(){
+                    try{ var si=this.context.r1; var addr=si.add(12).readPointer();
+                      L('SEGV pc='+this.context.pc+' si='+addr+' mod='+modof(this.context.pc)); }catch(e){ L('SE '+e); }
+                  }}); L('hooked handler '+h); }catch(e){ L('hh '+e); }
+                }
+              }catch(e){ L('SAE '+e); }
+            }});
+            var mp=Module.findExportByName(null,'mprotect');
+            L('mprotect '+mp);
+            if(mp) Interceptor.attach(mp,{ onEnter:function(a){
+              try{ var ad=a[0]; var m=Process.findModuleByAddress(ad);
+                if(m && m.name.indexOf('supercell')>=0) L('MP '+ad+' len='+a[1].toInt32()+' prot='+a[2].toInt32()); }catch(e){}
+            }});
+            var mm=Module.findExportByName(null,'mmap') || Module.findExportByName(null,'mmap64');
+            L('mmap '+mm);
+            if(mm) Interceptor.attach(mm,{ onEnter:function(){ this.ra=Date.now(); }, onLeave:function(r){
+              try{ var m=Process.findModuleByAddress(r); if(!m) L('MM ret='+r); }catch(e){}
+            }});
+          }
