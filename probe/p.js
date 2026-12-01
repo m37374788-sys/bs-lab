@@ -186,6 +186,41 @@
             },50);
             setInterval(function(){ L('hb +'+(Date.now()-t0)+' sk='+sk); },3000);
           }
+          if(MODE == 'xd'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function off(a){ try{ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }catch(e){ return String(a); } }
+            L('xd enter');
+            var hooked=false, on=false, acc=[], cnt={};
+            function tryHook(){
+              if(hooked) return;
+              var m=null; try{ m=Process.findModuleByName('libsupercell_brawlstars.so'); }catch(e){}
+              if(!m) return; hooked=true; L('MOD');
+              var B=m.base;
+              function H(offv,name,fn){ try{ Interceptor.attach(B.add(offv+1), fn); L('h '+name); }catch(e){ L('f '+name+' '+e); } }
+              H(0x4616f4,'argfn',{
+                onEnter:function(){
+                  if(on) return; on=true; this.tid=this.threadId; acc=[];
+                  L('STALK start tid='+this.threadId);
+                  try{ Stalker.follow(this.threadId, { events:{ call:true }, onCallSummary:function(sm){ for(var k in sm) acc.push(k+':'+sm[k]); } }); }catch(e){ L('stalkerr '+e); }
+                },
+                onLeave:function(){
+                  var r=this.context.r0, tid=this.tid;
+                  try{ Stalker.unfollow(tid); }catch(e){}
+                  L('STALK end ret='+r+' n='+acc.length);
+                  setTimeout(function(){
+                    var out=[]; for(var i=0;i<acc.length && i<200;i++){ var p=acc[i].split(':'); out.push(off(ptr(parseInt(p[0])))+'x'+p[1]); }
+                    L('CALLS '+out.join(' '));
+                  }, 2500);
+                  on=false;
+                }
+              });
+            }
+            ['dlopen','android_dlopen_ext'].forEach(function(fn){
+              try{ var f=Module.getExportByName(null,fn); Interceptor.attach(f,{ onLeave:function(){ tryHook(); } }); }catch(e){}
+            });
+            setInterval(function(){ tryHook(); }, 100);
+          }
           if(MODE == 'xc'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
