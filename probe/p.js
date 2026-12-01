@@ -191,7 +191,9 @@
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
             function off(a){ try{ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }catch(e){ return String(a); } }
             var t0=Date.now(), done=false;
-            setInterval(function(){ if(done) return; var m=null; try{ m=Process.findModuleByName('libsupercell_brawlstars.so'); }catch(e){} if(!m) return; done=true;
+            L('ex3 entered');
+            ['/data/data/com.supercell.brawlstars/cache','/data/local/tmp'].forEach(function(dir){ try{ var f=new File(dir+'/hook.log','a'); f.write('probe-'+dir+'\n'); f.flush(); f.close(); }catch(e){} });
+            setInterval(function(){ if(done) return; var m=null; try{ m=Process.findModuleByName('libsupercell_brawlstars.so'); }catch(e){} if(!m){ if(Date.now()-t0>4000) L('nomod'); return; } done=true; L('mod '+m.base);
               try{ Interceptor.attach(m.base.add(0x456650),{onEnter:function(a){
                 L('STUB exit_group r0='+a[0]+' +'+(Date.now()-t0)+' bt='+Thread.backtrace(this.context,Backtracer.FUZZY).slice(0,14).map(off).join(' < '));
               }}); L('h stub'); }catch(e){ L('f stub '+e); }
