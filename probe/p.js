@@ -168,7 +168,8 @@
           if(MODE == 'js'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
-            Java.perform(function(){
+            L('block js entered avail='+Java.available); console.log('block js entered');
+            function go(){
               L('js ready');
               try{
                 var P2=Java.use('android.os.Process');
@@ -188,8 +189,10 @@
                 var PR=Java.use('android.os.Process');
                 PR.killProcess.implementation=function(a){ L('KILLPROC '+a); try{ L(' jstack'+Java.use('android.util.Log').getStackTraceString(Java.use('java.lang.Throwable').$new())); }catch(e){} return this.killProcess(a); };
               }catch(e){ L('f killProcess '+e); }
-            });
-            setInterval(function(){ L('hb'); },2000);
+            }
+            var tried=false;
+            setInterval(function(){ if(tried) return; try{ if(Java.available){ tried=true; Java.perform(go); } }catch(e){ L('perform fail '+e); } },100);
+            setInterval(function(){ L('hb avail='+Java.available); },2000);
           }
           if(MODE == 'vn'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
