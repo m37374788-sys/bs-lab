@@ -1229,6 +1229,20 @@
             });
             setInterval(function(){ L('hb'); }, 900);
           }
+          if(MODE == 'ab2'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function off(a){ try{ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }catch(e){ return String(a); } }
+            var t0=Date.now();
+            var t=setInterval(function(){
+              var mods=Process.enumerateModules().filter(function(m){ return /libsupercell_brawlstars/.test(m.name); });
+              if(!mods.length) return; clearInterval(t);
+              var base=mods[0].base; L('=== ab2 base='+base);
+              try{ Interceptor.attach(base.add(0x499860),{onEnter:function(){ L('ABORT +'+(Date.now()-t0)+'ms callerspc='+off(this.returnAddress)+' tid='+Process.getCurrentThreadId()); }}); L('hooked abort veneer'); }catch(e){ L('fail '+e); }
+              try{ Interceptor.attach(base.add(0x4999b0),{onEnter:function(){ L('IDX25 +'+(Date.now()-t0)+'ms caller='+off(this.returnAddress)+' r0='+this.context.r0+' tid='+Process.getCurrentThreadId()); }}); L('hooked idx25'); }catch(e){ L('fail25 '+e); }
+            },100);
+            setInterval(function(){ L('hb +'+(Date.now()-t0)+'ms'); },2000);
+          }
           if(MODE == 'vh'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
