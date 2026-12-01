@@ -194,7 +194,8 @@
             var t0=Date.now(), done=false;
             setInterval(function(){ if(done) return; if(Date.now()-t0<6000) return; done=true;
               var m=null; try{ m=Process.findModuleByName('libsupercell_brawlstars.so'); }catch(e){}
-              var tids=[]; try{ tids=File.readAllText('/proc/self/task').trim().split('\n'); }catch(e){ L('taskdir '+e); }
+              var tids=[];
+              for(var i=1;i<1500;i++){ var rr=rd('/proc/self/task/'+i+'/stat'); if(rr) tids.push(String(i)); }
               L('nthreads='+tids.length);
               tids.forEach(function(tid){
                 var st=rd('/proc/self/task/'+tid+'/stat');
