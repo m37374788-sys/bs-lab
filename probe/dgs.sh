@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# watch for child processes of the app (fork-based watchdog?) and thread states
+# watch app threads: wchan/syscall of every task at two instants
 P=
 i=0
 while [ $i -lt 400 ]; do
@@ -12,14 +12,13 @@ echo "pid=$P"
 [ -z "$P" ] && exit 0
 n=0
 while [ $n -lt 120 ]; do
-  kids=$(ps -A -o PID,PPID,STAT,NAME 2>/dev/null | awk -v p="$P" '$2==p {print $1":"$3":"$4}')
   al=$(pidof com.supercell.brawlstars)
-  echo "n=$n $(date +%H:%M:%S.%N) alive=$al kids=[$kids]"
-  if [ -n "$kids" ]; then
-    for k in $kids; do
-      kp=${k%%:*}
-      echo "   kid $kp: $(cat /proc/$kp/cmdline 2>/dev/null | tr '\0' ' ') wchan=$(cat /proc/$kp/wchan 2>/dev/null)"
-      cat /proc/$kp/maps 2>/dev/null | grep -c "supercell" | sed "s/^/   kid $kp supercell_maps=/"
+  echo "n=$n $(date +%H:%M:%S.%N) alive=$al"
+  if [ "$n" = "4" ] || [ "$n" = "15" ] || [ "$n" = "40" ]; then
+    for t in /proc/$P/task/*; do
+      tid=${t##*/}
+      st=$(awk '{print $3}' $t/stat 2>/dev/null)
+      echo "   T $tid st=$st wchan=$(cat $t/wchan 2>/dev/null) sys=$(cat $t/syscall 2>/dev/null | cut -c1-80) comm=$(cat $t/comm 2>/dev/null)"
     done
   fi
   [ -z "$al" ] && break
