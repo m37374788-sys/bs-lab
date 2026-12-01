@@ -3331,3 +3331,34 @@
           loghook('__android_log_write', false);
           loghook('__android_log_print', true);
           console.log('script ready');
+          if(MODE == 'xm'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            L('xm enter');
+            var m=null; var hooked=false;
+            var offs=[0x3205a4,0x1f84e0,0x447000,0x466c04,0x49a000];
+            var last={}; var t0=Date.now();
+            function tryHook(){
+              if(hooked||!m) return; hooked=true;
+              var B=m.base;
+              [0x466c05,0x1f84e1,0x3205a5,0x499719].forEach(function(a){
+                try{ Interceptor.attach(B.add(a),{onEnter:function(){ L('HIT '+a.toString(16)+' t='+(Date.now()-t0)); }}); L('h '+a.toString(16)); }
+                catch(e){ L('hf '+a.toString(16)+' '+e); }
+              });
+            }
+            var iv=setInterval(function(){
+              if(!m){ try{ m=Process.findModuleByName('libsupercell_brawlstars.so'); }catch(e){} if(!m) return; L('MOD '+m.base); }
+              tryHook();
+              var B=m.base, line=[];
+              for(var i=0;i<offs.length;i++){ var o=offs[i];
+                try{ var u=new Uint8Array(B.add(o).readByteArray(4)); var h='';
+                  for(var k=0;k<4;k++) h+=('0'+u[k].toString(16)).slice(-2);
+                  if(last[o]!==h){ last[o]=h; line.push(o.toString(16)+'='+h);
+                    try{ var w=new Uint8Array(B.add(o).readByteArray(16)); var hh=''; for(var k=0;k<16;k++) hh+=('0'+w[k].toString(16)).slice(-2); L('W '+o.toString(16)+' '+hh); }catch(e){}
+                  }
+                }catch(e){ if(last[o]!=='ERR'){ last[o]='ERR'; line.push(o.toString(16)+'=ERR'); } }
+              }
+              if(line.length) L('t='+(Date.now()-t0)+' '+line.join(' '));
+              if(Date.now()-t0>45000) clearInterval(iv);
+            }, 8);
+          }
