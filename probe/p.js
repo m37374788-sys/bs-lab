@@ -3374,9 +3374,9 @@
               var o=[0x4c10f800,0x4c10f802,0x4c10f900,0x4c110000];
               var s='t='+(Date.now()-t0);
               o.forEach(function(a){ s+=' ['+a.toString(16)+']'+hx(ptr(a),24); });
-              ['466c04','3205a4','1f84e0'].forEach(function(a){ s+=' p'+a+'='+hx(B.add(parseInt(a,16)),8); });
+              ['73000','1f84e0','3205a4','447000','466c04','490000','49a000','4b2000','4c0000','4ce000'].forEach(function(a){ s+=' p'+a+'='+hx(B.add(parseInt(a,16)),8); });
               L(s);
             }
-            [40,80,140,220,320,450].forEach(function(d){ setTimeout(poll,d); });
+            [60,120,200,300,450,650,900,1300,1800,2500,3500].forEach(function(d){ setTimeout(poll,d); });
             setInterval(function(){ if(!m){ try{ m=Process.findModuleByName('libsupercell_brawlstars.so'); }catch(e){} } },20);
           }
