@@ -165,6 +165,38 @@
             }});
             setInterval(function(){ console.log('hb'); }, 500);
           }
+          if(MODE == 'c5'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function off(a){ try{ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }catch(e){ return String(a); } }
+            function hx(p,n){ try{ var u=new Uint8Array(ptr(p).readByteArray(n)); var h=''; for(var i=0;i<u.length;i++) h+=('0'+u[i].toString(16)).slice(-2); return h; }catch(e){ return '?' } }
+            var t0=Date.now(), n=0;
+            var TGT=[0x30,0x82,0x02,0xca,0x30,0x82,0x01,0xb2];
+            var hooked=false;
+            setInterval(function(){ if(hooked) return; var m=null; try{ m=Process.findModuleByName('libsupercell_brawlstars.so'); }catch(e){} if(!m) return; hooked=true;
+              try{ Interceptor.attach(m.base.add(0x13c59c).or(1),{onEnter:function(a){
+                if(++n>30) return;
+                var r0=a[0], r1=a[1], r2=a[2];
+                L('C5 r0='+r0+' r1='+r1+' r2='+r2+' tid='+Process.getCurrentThreadId());
+                var b1=null,b2=null; try{ b1=ptr(r0).readPointer(); }catch(e){}
+                if(b1){ try{ b2=ptr(b1).readPointer(); }catch(e){} }
+                L('  [r0]='+b1+' [[r0]]='+b2);
+                L('  d0 '+hx(r0,0x30)); if(b1) L('  d1 '+hx(b1,0x40)); if(b2) L('  d2 '+hx(b2,0x40));
+                L('  bt '+Thread.backtrace(this.context,Backtracer.FUZZY).slice(0,10).map(off).join(' < '));
+              }}); L('h c59c'); }catch(e){ L('f '+e); }
+              try{
+                var ranges=Process.enumerateRanges('rw-'); var hits=[];
+                ranges.forEach(function(r){
+                  if(r.size>0x2000000) return;
+                  try{ var u=new Uint8Array(r.base.readByteArray(Math.min(r.size,0x100000)));
+                    for(var i=0;i+8<=u.length;i++){ if(u[i]==TGT[0]&&u[i+1]==TGT[1]&&u[i+2]==TGT[2]&&u[i+3]==TGT[3]&&u[i+4]==TGT[4]) { hits.push(r.base.add(i)+' '+hx(r.base.add(i),24)); if(hits.length>6) return; } }
+                  }catch(e){}
+                });
+                L('CERTHITS '+hits.length); hits.forEach(function(h){ L('  hit '+h); });
+              }catch(e){ L('scan fail '+e); }
+            },60);
+            setInterval(function(){ L('hb +'+(Date.now()-t0)); },2000);
+          }
           if(MODE == 'mc'){
             var k=0;
             ['memcmp','strcmp','strncmp','bcmp','strncmp'].forEach(function(n){
