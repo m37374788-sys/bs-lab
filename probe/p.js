@@ -13,7 +13,7 @@
             return null; }
           function sx(p){ try { return p.readCString(); } catch(e){ return p.toString(); } }
           var cnt = 0;
-          if(MODE == 'ex'){
+          if(MODE == 'ex' || MODE == 'ex2'){
             ['exit','_exit','kill','abort','tgkill','syscall'].forEach(function(n){
               var q = E(n); if(!q){ console.log('no '+n); return; }
               Interceptor.attach(q, { onEnter: function(a){
@@ -3324,7 +3324,7 @@
             });
             setInterval(function(){ L('hb'); }, 900);
           }
-          if(MODE == 'ex'){
+          if(MODE == 'ex' || MODE == 'ex2'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
             function where(a){ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }
