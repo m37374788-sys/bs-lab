@@ -191,7 +191,7 @@
               }catch(e){ L('f killProcess '+e); }
             }
             var tried=false;
-            setInterval(function(){ if(tried) return; try{ if(Java.available){ tried=true; Java.perform(go); } }catch(e){ L('perform fail '+e); } },100);
+            setInterval(function(){ if(tried) return; try{ if(Java.available){ tried=true; Java.performNow(go); console.log('performNow returned'); L('now returned'); } }catch(e){ L('perform fail '+e); console.log('perform fail '+e); } },100);
             setInterval(function(){ L('hb avail='+Java.available); },2000);
           }
           if(MODE == 'vn'){
