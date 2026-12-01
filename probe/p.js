@@ -201,7 +201,8 @@
                   var arr=T.getAllStackTraces().keySet().toArray();
                   L('nth='+arr.length);
                   for(var i=0;i<arr.length;i++){
-                    var th=arr[i]; var tid=th.getId(); var nm=String(th.getName());
+                    var th=arr[i]; var nm=''; try{ nm=String(th); }catch(e){ nm='?'+e; }
+                    var mm=nm.match(/,(\d+),/); var tid=mm?mm[1]:'';
                     var st=rd('/proc/'+pid+'/task/'+tid+'/stat');
                     var tail=st.lastIndexOf(')')>=0?st.slice(st.lastIndexOf(')')+2).split(' '):[];
                     var pc=tail[27], state=tail[0];
