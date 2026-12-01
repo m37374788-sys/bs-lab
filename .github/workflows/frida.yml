@@ -110,7 +110,9 @@ jobs:
           if [ '${{ inputs.mode }}' = 'st' ]; then
             $A shell 'strace -f -tt -o /data/local/tmp/st.txt -e trace=kill,tgkill,tkill,exit_group,exit,execve am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' > /tmp/frida.out 2>&1 &
           elif [ '${{ inputs.mode }}' = 'al' ]; then
+            set +e
             $A shell 'am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' > /tmp/frida.out 2>&1
+            set -e
             for k in 1 2 3 6 10; do sleep $k; echo "== t$k $(date +%s)" >> /tmp/psal.txt; $A shell "pidof com.supercell.brawlstars; ps -A 2>&1 | grep -i brawl" >> /tmp/psal.txt 2>&1; done
             cp /tmp/psal.txt ../out/psal.txt
           elif [ '${{ inputs.mode }}' = 'dg' ]; then
