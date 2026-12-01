@@ -1437,6 +1437,37 @@
             });
             setInterval(function(){ L('hb'); },3000);
           }
+          if(MODE == 'mc'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function off(a){ try{ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }catch(e){ return String(a); } }
+            function hex(p,n){ try{ var u=new Uint8Array(p.readByteArray(n)); var h=''; for(var i=0;i<u.length;i++) h+=('0'+u[i].toString(16)).slice(-2); return h; }catch(e){ return '?' } }
+            var t0=Date.now();
+            var TGT=[0x98,0x19,0xad,0xb5,0x6b,0xa1,0x8f,0xac];
+            function hookm(n){
+              try{ var f=E(n); if(!f) return; Interceptor.attach(f,{onEnter:function(a){
+                var l=a[2].toInt32(); if(l<16||l>64) return;
+                L('MC '+n+' len='+l+' a='+hex(a[0],Math.min(l,32))+' b='+hex(a[1],Math.min(l,32))+' bt='+Thread.backtrace(this.context,Backtracer.FUZZY).slice(0,6).map(off).join(' < '));
+              }}); L('h '+n); }catch(e){ L('f '+n+' '+e); }
+            }
+            hookm('memcmp'); hookm('strncmp'); hookm('strcmp');
+            var scanned=false;
+            setInterval(function(){
+              L('hb +'+(Date.now()-t0));
+              if(scanned) return;
+              try{
+                var m=Process.findModuleByName('libsupercell_brawlstars.so');
+                if(!m) return;
+                var r=Process.findRangeByAddress(m.base.add(0x49a000));
+                if(!r) return;
+                scanned=true;
+                var data=new Uint8Array(r.base.readByteArray(Math.min(r.size,0x40000)));
+                var hits=[];
+                for(var i=0;i+8<=data.length;i++){ if(data[i]==TGT[0]&&data[i+1]==TGT[1]&&data[i+2]==TGT[2]&&data[i+3]==TGT[3]) hits.push(i); }
+                L('SCAN len='+data.length+' hits='+hits.length+' at='+hits.slice(0,8).map(function(x){return '0x'+x.toString(16);}).join(','));
+              }catch(e){ L('scan fail '+e); }
+            },150);
+          }
           if(MODE == 'mp2'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
