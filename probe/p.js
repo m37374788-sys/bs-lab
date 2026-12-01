@@ -1386,6 +1386,19 @@
             var t=setInterval(function(){ if(install()) clearInterval(t); },100);
             setInterval(function(){ L('hb'); },3000);
           }
+          if(MODE == 'ab4'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function off(a){ try{ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }catch(e){ return String(a); } }
+            var t0=Date.now();
+            var t=setInterval(function(){
+              var mods=Process.enumerateModules().filter(function(m){ return /libsupercell_brawlstars/.test(m.name); });
+              if(!mods.length) return; clearInterval(t);
+              var base=mods[0].base; L('=== ab4 base='+base);
+              try{ Interceptor.attach(base.add(0x499860),{onEnter:function(){ L('ABORT +'+(Date.now()-t0)+' caller='+off(this.returnAddress)+' tid='+Process.getCurrentThreadId()); }}); L('hooked veneer'); }catch(e){ L('fail '+e); }
+            },100);
+            setInterval(function(){ L('hb +'+(Date.now()-t0)); },2000);
+          }
           if(MODE == 'ab3'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
