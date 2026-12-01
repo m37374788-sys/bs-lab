@@ -145,6 +145,7 @@ jobs:
             set -e
           elif [ '${{ inputs.mode }}' = 'env2' ]; then
             set +e
+            : > /tmp/frida.out
             $A shell 'getprop | grep -iE "debuggable|secure|qemu|goldfish|ranchu|hardware|build.type"' > ../out/env.txt 2>&1
             $A shell 'ls -l /system/xbin/su /system/bin/su /sbin/su /debug_ramdisk/su 2>&1; which su' >> ../out/env.txt 2>&1
             $A unroot >> ../out/env.txt 2>&1
@@ -241,6 +242,7 @@ jobs:
           $A exec-out screencap -p > ../out/final.png || true
           head -40 ../out/frida.out
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: probe
           path: out/
