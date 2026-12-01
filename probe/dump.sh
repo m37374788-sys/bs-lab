@@ -15,11 +15,10 @@ while [ $n -lt 300 ]; do
       echo "$M" | while read -r line; do
         R=$(echo "$line" | cut -d' ' -f1)
         S=$((0x${R%%-*})); E=$((0x${R##*-}))
-        O=$(( (S - B) / 4096 + 1 ))
+        O=$(( (S - B) / 4096 ))
         dd if=/proc/$P/mem of=/data/local/tmp/libdump.bin bs=4096 skip=$((S/4096)) count=$(( (E-S)/4096 )) seek=$O conv=notrunc 2>/dev/null
         echo "seg $S-$E at page $O"
       done
-      # empty first page so offsets line up with base
       ls -l /data/local/tmp/libdump.bin
       echo "base=0x$B"
       exit 0
