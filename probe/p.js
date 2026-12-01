@@ -186,6 +186,34 @@
             },50);
             setInterval(function(){ L('hb +'+(Date.now()-t0)+' sk='+sk); },3000);
           }
+          if(MODE == 'h4'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            L('h4 enter');
+            var N=0;
+            ['mmap','mmap2','munmap','mprotect','madvise','mremap','memfd_create'].forEach(function(fn){
+              try{ var f=Module.getExportByName('libc.so',fn); Interceptor.attach(f,{
+                onEnter:function(a){ N++; var s=''+a[0]; if(fn.indexOf('map')>=0) s='p='+a[0]+' len='+a[1]+' prot='+a[2]+' fl='+a[3]+' fd='+a[4]+' off='+a[5];
+                  L('#'+N+' '+fn+' '+s); },
+                onLeave:function(r){ if(fn.indexOf('map')>=0) L('#'+N+' '+fn+' -> '+r); } }); }catch(e){}
+            });
+            var hooked=false;
+            function tryHook(){
+              if(hooked) return;
+              var m=null; try{ m=Process.findModuleByName('libsupercell_brawlstars.so'); }catch(e){}
+              if(!m) return; hooked=true; L('MOD base='+m.base);
+              Interceptor.attach(m.base.add(0x462758+1),{ onEnter:function(){
+                if(this.context.r1.toInt32()!==0xe1) return;
+                var v=this.context.r0.toInt32();
+                var line=''; if(v<0){ line=' (off=0x'+((v>>>0)-m.base.toUInt32()).toString(16)+')'; }
+                L('REG n='+N+' r0='+v+line);
+              } });
+            }
+            ['dlopen','android_dlopen_ext'].forEach(function(fn){
+              try{ var f=Module.getExportByName(null,fn); Interceptor.attach(f,{ onLeave:function(){ tryHook(); } }); }catch(e){}
+            });
+            setInterval(function(){ tryHook(); }, 100);
+          }
           if(MODE == 'h3'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
