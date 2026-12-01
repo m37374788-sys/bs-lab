@@ -3590,7 +3590,7 @@
           if(MODE == 'xv'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
-            var PG=[[0x74000,'62657220'],[0x200000,'82b00446'],[0x41d000,'6d76b5e0'],[0x466000,'00900846'],[0x49a000,'00c68fe2']];
+            var PG=[[0x74000,'62657220'],[0x200000,'82b00446'],[0x41d000,'28468847'],[0x466000,'00900846'],[0x49a000,'00c68fe2']];
             function w4(a){ try{ var u=new Uint8Array(a.readByteArray(4)); var h=''; for(var i=0;i<u.length;i++) h+=('0'+u[i].toString(16)).slice(-2); return h; }catch(e){ return 'XX'; } }
             var t0=Date.now(), done=false, last='', n=0;
             L('xv enter');
