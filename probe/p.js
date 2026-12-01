@@ -3528,3 +3528,29 @@
               L('installed');
             }catch(e){ L('IE '+e); } } });
           }
+          if(MODE == 'xm3'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            var PG=[0x74000,0x120000,0x200000,0x300000,0x41d000,0x440000,0x466000,0x470000,0x490000,0x49a000,0x49b000,0x49c000];
+            function hx4(a){ try{ var u=new Uint8Array(a.readByteArray(4)); var h=''; for(var i=0;i<u.length;i++) h+=('0'+u[i].toString(16)).slice(-2); return h; }catch(e){ return 'XX'; } }
+            function prot(a){ try{ var r=Process.findRangeByAddress(a); return r? r.protection : 'none'; }catch(e){ return 'E'; } }
+            function status(){ try{ var f=new File('/proc/self/status','r'); f.seek(0); var t=f.readAll().toString(); f.close();
+              var o=[]; t.split('\n').forEach(function(l){ if(/^Sig(Cgt|Blk|Ign)|^Threads/.test(l)) o.push(l.replace(/\s+/g,' ')); }); return o.join('; '); }catch(e){ return 'E'; } }
+            var t0=Date.now(), done=false;
+            L('xm3 enter');
+            var dl=Module.findExportByName(null,'android_dlopen_ext');
+            if(dl) Interceptor.attach(dl,{ onLeave:function(){ try{
+              if(done) return; var B=null;
+              Process.enumerateModules().forEach(function(x){ if(x.name.indexOf('supercell_brawlstars')>=0) B=x.base; });
+              if(!B) return; done=true; L('MOD '+B);
+              Interceptor.attach(B.add(0x499665),{ onEnter:function(){
+                try{
+                  L('DISP t='+(Date.now()-t0)+' '+status());
+                  var s='';
+                  for(var i=0;i<PG.length;i++) s+=' '+PG[i].toString(16)+':'+prot(B.add(PG[i]))+'/'+hx4(B.add(PG[i]));
+                  L('PGS'+s);
+                }catch(e){ L('DE '+e); }
+              }});
+              L('installed');
+            }catch(e){ L('IE '+e); } } });
+          }
