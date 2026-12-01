@@ -83,7 +83,11 @@ jobs:
           A="timeout 400 adb -s 127.0.0.1:5555"
           cd apk
           mkdir -p ../out
-          $A install-multiple --abi armeabi-v7a -r -g *.apk 2>&1 | tail -2
+          if [ '${{ inputs.mode }}' = 'dk' ]; then
+            $A install-multiple -r -g mod.apk 2>&1 | tail -3
+          else
+            $A install-multiple --abi armeabi-v7a -r -g *.apk 2>&1 | tail -2
+          fi
           $A push /tmp/fs /data/local/tmp/fs >/dev/null
           $A shell 'chmod 755 /data/local/tmp/fs'
           $A shell 'nohup /data/local/tmp/fs >/data/local/tmp/fs.log 2>&1 &'
@@ -107,6 +111,15 @@ jobs:
             $A shell 'sh /data/local/tmp/dgs.sh' > /tmp/dg.log 2>&1 || true
             cp /tmp/dg.log ../out/dg.txt || true
             for f in $($A shell 'ls -t /data/anr/anr_* 2>/dev/null | head -2' | tr -d '\r'); do $A pull "$f" ../out/ >/dev/null 2>&1; done
+            set -e
+          elif [ '${{ inputs.mode }}' = 'dk' ]; then
+            set +e
+            $A push ../probe/dump.sh /data/local/tmp/dump.sh >/dev/null 2>&1
+            $A shell 'chmod 755 /data/local/tmp/dump.sh'
+            $A shell 'am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' > /tmp/frida.out 2>&1 &
+            $A shell 'sh /data/local/tmp/dump.sh' > /tmp/dg.log 2>&1 || true
+            cp /tmp/dg.log ../out/dg.txt || true
+            $A pull /data/local/tmp/libdump.bin ../out/ >/dev/null 2>&1 || true
             set -e
           elif [ '${{ inputs.mode }}' = 'st2' ]; then
             Z=$($A shell 'pidof zygote_secondary || pidof zygote64 || pidof zygote' | tr -d '\r')
