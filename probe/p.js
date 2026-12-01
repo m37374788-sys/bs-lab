@@ -247,7 +247,7 @@
                   var fz=Thread.backtrace(null,Backtracer.FUZZY).slice(1,9).map(off).join(' < ');
                   var fromlib=(acc.indexOf('libsupercell')>=0)||(fz.indexOf('libsupercell')>=0);
                   if(n++<40) L('K '+nm+' pid='+a+' sig='+b+' fromlib='+fromlib+' +'+(Date.now()-t0)+' acc='+acc+' fz='+fz);
-                  if(fromlib){ skipped++; return 0; }
+                  if(fromlib || a==Process.id){ skipped++; return 0; }
                   return f(a,b,c);
                 },'int',['int','int','int']));
                 L('h '+nm);
