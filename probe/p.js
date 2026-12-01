@@ -1230,19 +1230,26 @@
             setInterval(function(){ L('hb'); }, 900);
           }
           if(MODE == 'mem4'){
+            var modsRange=null;
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
             function hx(ab){ var b=new Uint8Array(ab), o=''; for(var i=0;i<b.length;i++) o+=('0'+b[i].toString(16)).slice(-2); return o; }
             var t=setInterval(function(){
               var mods=Process.enumerateModules().filter(function(m){ return /libsupercell_brawlstars/.test(m.name); });
               if(!mods.length) return; clearInterval(t);
-              var base=mods[0].base; L('=== mem4 base='+base);
+              var base=mods[0].base; L('=== mem4 base='+base); modsRange=[base, base.add(mods[0].size)];
               L('dump 1f8580: '+hx(base.add(0x1f8580).readByteArray(0x40)));
               L('dump 41b024: '+hx(base.add(0x41b024).readByteArray(0x10)));
               [[0x1f84e0,'bridge-entry'],[0x1f8594,'epilogue'],[0x1f85b2,'abort'],[0x41b024,'abortwrap']].forEach(function(pa){
                 try{ Interceptor.attach(base.add(pa[0]).or(1),{onEnter:function(a){
                   L('HIT '+pa[1]+' tid='+Process.getCurrentThreadId()+' r0='+a[0]+' lr='+this.returnAddress+' sp='+this.context.sp);
-                  if(pa[1]=='abort'){ try{ L('  bt '+bt(this.context)); L('  stk '+hx(this.context.sp.readByteArray(0x40))); }catch(e){} }
+                  if(pa[1]=='abort'){
+                    try{ L('  btA '+Thread.backtrace(this.context, Backtracer.ACCURATE).map(function(a){ return where(a); }).join(' < ')); }catch(e){ L('  btA fail '+e); }
+                    try{ L('  btF '+Thread.backtrace(this.context, Backtracer.FUZZY).map(function(a){ return where(a); }).join(' < ')); }catch(e){ L('  btF fail '+e); }
+                    try{ var sp=this.context.sp, n=0x300/4, out=[];
+                      for(var i=0;i<n;i++){ var v=sp.add(i*4).readU32(); if(v>modsRange[0] && v<modsRange[1]) out.push('sp+0x'+(i*4).toString(16)+'=0x'+(v-modsRange[0]).toString(16)); }
+                      L('  stackcands '+out.join(' ')); }catch(e){ L('  scanfail '+e); }
+                  }
                 }}); L('hooked '+pa[1]); }catch(e){ L('fail '+pa[1]+' '+e); }
               });
             },100);
