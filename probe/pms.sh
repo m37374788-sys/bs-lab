@@ -1,6 +1,7 @@
 #!/system/bin/sh
-# Poll the protection + content of the page holding the VM handler entry (base+0x466c04).
-# Logs a line only when something changes (prot or content).
+# Poll the page holding the VM handler entry (base+0x466c04): protection + whole-page content.
+# Logs a line only when the protection or the page bytes change.
+# Entry word sits at in-page offset 0xc04.
 PIDF() { pidof com.supercell.brawlstars 2>/dev/null; }
 n=0; last=""
 while [ $n -lt 1500 ]; do
@@ -9,6 +10,7 @@ while [ $n -lt 1500 ]; do
     B=$(grep "libsupercell_brawlstars.so" /proc/$P/maps 2>/dev/null | head -1 | cut -d'-' -f1)
     if [ -n "$B" ]; then
       A=$((0x$B + 0x466c04))
+      PG=$((A / 4096))
       PROT="?"
       while read -r line; do
         r=${line%% *}
@@ -18,10 +20,14 @@ while [ $n -lt 1500 ]; do
           break
         fi
       done < /proc/$P/maps 2>/dev/null
-      B64=$(dd if=/proc/$P/mem bs=1 skip=$A count=32 2>/dev/null | base64 | tr -d '\n')
+      if [ $n -lt 400 ]; then
+        B64=$(toybox dd if=/proc/$P/mem bs=4096 skip=$PG count=1 2>/tmp/pmerr | toybox base64 | tr -d '\n')
+      else
+        B64=$(toybox dd if=/proc/$P/mem bs=4096 skip=$PG count=1 2>/dev/null | toybox base64 | tr -d '\n')
+      fi
       CUR="$PROT|$B64"
       if [ "$CUR" != "$last" ]; then
-        echo "t=$n pid=$P base=0x$B prot=$PROT n=${#B64} b64=$B64"
+        echo "t=$n pid=$P base=0x$B prot=$PROT n=${#B64} err=$(cat /tmp/pmerr 2>/dev/null | tr '\n' ';') b64=$B64"
         last="$CUR"
       fi
     fi
