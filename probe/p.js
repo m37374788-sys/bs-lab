@@ -186,6 +186,15 @@
             },50);
             setInterval(function(){ L('hb +'+(Date.now()-t0)+' sk='+sk); },3000);
           }
+          if(MODE == 'qd'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            var t0=Date.now(), sent=false;
+            setInterval(function(){ if(sent) return; if(Date.now()-t0<7000) return; sent=true;
+              try{ Java.performNow(function(){ var ok=Java.use('android.os.Process').sendSignal(Java.use('android.os.Process').myPid(), 3); L('quit sent '+ok); }); }catch(e){ L('qerr '+e); }
+            },200);
+            setInterval(function(){ L('hb +'+(Date.now()-t0)); },2000);
+          }
           if(MODE == 'ex4'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
