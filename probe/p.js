@@ -13,6 +13,28 @@
             return null; }
           function sx(p){ try { return p.readCString(); } catch(e){ return p.toString(); } }
           var cnt = 0;
+          if(MODE == 'ex'){
+            ['exit','_exit','kill','abort','tgkill','syscall'].forEach(function(n){
+              var q = E(n); if(!q){ console.log('no '+n); return; }
+              Interceptor.attach(q, { onEnter: function(a){
+                var m = inside(this.returnAddress);
+                if(n=='syscall' && !m) return;
+                console.log('CALL '+n+' a0='+a[0]+' a1='+a[1]+' from='+(m||'ext')+' ret='+this.returnAddress+' bt='+bt(this.context));
+              }});
+            });
+            try{ Java.perform(function(){
+              var z = Java.use('tlb.z');
+              z.a.overload('java.lang.String').implementation = function(s){
+                console.log('REPORT '+s+' bt='+bt(this.context));
+                return this.a(s);
+              };
+              var A = Java.use('tlb.A');
+              A.a.overload().implementation = function(){
+                console.log('LOADLIB call bt='+bt(this.context));
+                return this.a();
+              };
+            }); }catch(e){ console.log('javaerr '+e); }
+          }
           if(MODE == 'mem'){
             Interceptor.attach(E('memcmp'), { onEnter: function(a){
               if(a[2].toInt32() !== 32) return;
