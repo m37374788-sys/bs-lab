@@ -56,15 +56,20 @@ jobs:
         run: |
           mkdir -p apk && cd apk
           stock="https://github.com/m37374788-sys/bs-lab/releases/download/v70888"
-          for f in config.armeabi_v7a-70888.apk config.xhdpi-70888.apk config.en-70888.apk install_time_asset_pack-70888.apk; do
-            curl -sfL --retry 4 --retry-delay 2 -O "$stock/$f" || echo "fail $f"
-            zipalign -f -p 4 "$f" "$f.al"
-            apksigner sign --ks ../keys/mod.jks --ks-pass pass:modpass --key-pass pass:modpass --ks-key-alias mod --out "$f" "$f.al" || echo "sign fail $f"
-          done
-          if [ -n "${{ inputs.split_url }}" ]; then
-            curl -sfL --retry 4 --retry-delay 2 -o config.armeabi_v7a-70888.apk "${{ inputs.split_url }}"
-            zipalign -f -p 4 config.armeabi_v7a-70888.apk config.armeabi_v7a-70888.apk.al
-            apksigner sign --ks ../keys/mod.jks --ks-pass pass:modpass --key-pass pass:modpass --ks-key-alias mod --out config.armeabi_v7a-70888.apk config.armeabi_v7a-70888.apk.al
+          if [ '${{ inputs.mode }}' != 'dk' ] && [ '${{ inputs.mode }}' != 'dk2' ]; then
+            for f in config.armeabi_v7a-70888.apk config.xhdpi-70888.apk config.en-70888.apk install_time_asset_pack-70888.apk; do
+              for t in 1 2 3; do
+                curl -sfL --retry 4 --retry-delay 2 -O "$stock/$f" && [ -s "$f" ] && break
+                sleep $((t*3)); rm -f "$f"
+              done
+              zipalign -f -p 4 "$f" "$f.al"
+              apksigner sign --ks ../keys/mod.jks --ks-pass pass:modpass --key-pass pass:modpass --ks-key-alias mod --out "$f" "$f.al" || echo "sign fail $f"
+            done
+            if [ -n "${{ inputs.split_url }}" ]; then
+              curl -sfL --retry 4 --retry-delay 2 -o config.armeabi_v7a-70888.apk "${{ inputs.split_url }}"
+              zipalign -f -p 4 config.armeabi_v7a-70888.apk config.armeabi_v7a-70888.apk.al
+              apksigner sign --ks ../keys/mod.jks --ks-pass pass:modpass --key-pass pass:modpass --ks-key-alias mod --out config.armeabi_v7a-70888.apk config.armeabi_v7a-70888.apk.al
+            fi
           fi
           curl -sfL --retry 4 --retry-delay 2 -o mod.apk "${{ inputs.base_url }}"
           ls -l
