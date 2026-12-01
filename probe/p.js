@@ -186,6 +186,34 @@
             },50);
             setInterval(function(){ L('hb +'+(Date.now()-t0)+' sk='+sk); },3000);
           }
+          if(MODE == 'wm'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function off(a){ try{ var m=Process.findModuleByAddress(a); return m?m.name+'!0x'+a.sub(m.base).toString(16):String(a); }catch(e){ return String(a); } }
+            L('wm enter');
+            var hooked=false, done=false;
+            function tryHook(){
+              if(hooked) return;
+              var m=null; try{ m=Process.findModuleByName('libsupercell_brawlstars.so'); }catch(e){}
+              if(!m) return; hooked=true; L('MOD');
+              try{ Interceptor.attach(m.base.add(0x29cac8+1),{ onEnter:function(a){
+                var ctx=a[0]; L('VERIFY ctx='+ctx);
+                if(done) return; done=true;
+                setTimeout(function(){
+                  try{ MemoryAccessMonitor.enable({base:ctx.add(0x80), size:0x40}, {onAccess:function(d){
+                    if(d.operation!=='write') return; L('W80 @'+(d.address-ctx)+' sz='+d.size);
+                  }}); L('mam80'); }catch(e){ L('f80 '+e); }
+                  try{ MemoryAccessMonitor.enable({base:ctx.add(0xb80), size:0x10}, {onAccess:function(d){
+                    L('WBC @'+(d.address-ctx)+' '+(d.operation)+' sz='+d.size);
+                  }}); L('mambc'); }catch(e){ L('fbc '+e); }
+                }, 0);
+              } }); L('hV'); }catch(e){ L('fV '+e); }
+            }
+            ['dlopen','android_dlopen_ext'].forEach(function(fn){
+              try{ var f=Module.getExportByName(null,fn); Interceptor.attach(f,{ onLeave:function(){ tryHook(); } }); }catch(e){}
+            });
+            setInterval(function(){ tryHook(); }, 200);
+          }
           if(MODE == 'dl2'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
