@@ -162,7 +162,7 @@ jobs:
             sleep 3
             adb connect 127.0.0.1:5555 >/dev/null 2>&1
             $A shell 'am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' >> /tmp/frida.out 2>&1
-            $A shell 'P=$(pidof com.supercell.brawlstars); for i in $(seq 1 200); do if [ -n "$P" ] && [ -d /proc/$P ]; then echo "== $(date +%s) n=$(ls /proc/$P/task 2>/dev/null | wc -l)"; for t in /proc/$P/task/*; do echo "$(cat $t/comm 2>/dev/null)|$(cut -d" " -f14,15 $t/stat 2>/dev/null)"; done; else echo "== dead"; fi; sleep 15; done' > /data/local/tmp/ths.txt 2>&1 &
+            $A shell 'for i in $(seq 1 200); do P=$(pidof com.supercell.brawlstars); if [ -n "$P" ] && [ -d /proc/$P ]; then echo "== $(date +%s) n=$(ls /proc/$P/task 2>/dev/null | wc -l)"; for t in /proc/$P/task/*; do echo "$(cat $t/comm 2>/dev/null)|$(cut -d" " -f14,15 $t/stat 2>/dev/null)"; done; else echo "== dead"; fi; sleep 15; done' > /data/local/tmp/ths.txt 2>&1 &
             for k in 8 12 20 20; do sleep $k; echo "== t$k pid=$($A shell pidof com.supercell.brawlstars)" >> /tmp/frida.out 2>&1; $A shell 'logcat -b crash -d | tail -3' >> /tmp/frida.out 2>&1; done
           elif [ '${{ inputs.mode }}' = 'env2' ]; then
             set +e
