@@ -253,6 +253,9 @@ jobs:
             $A unroot > /tmp/frida.out 2>&1
             sleep 3
             adb connect 127.0.0.1:5555 >/dev/null 2>&1
+            echo "id after unroot: $($A shell id 2>&1 | tr -d '\r')" >> /tmp/frida.out
+            echo "adb.root prop: $($A shell getprop service.adb.root 2>&1 | tr -d '\r')" >> /tmp/frida.out
+            $A shell 'ls -l /system/xbin/su /system/bin/su 2>&1' >> /tmp/frida.out
             $A shell 'mkdir -p /data/data/com.supercell.brawlstars/cache' || true
             if [ '${{ inputs.attach }}' = '1' ]; then
               for att in 1 2 3 4; do
