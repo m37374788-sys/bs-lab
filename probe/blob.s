@@ -212,8 +212,9 @@ caveA:
     cmp  r6, #1
     beq  5f
     ldr  r1, [r0, #0]
-    ldr.w r0, [r7, #-36]
+    ldr  r0, [sp, #4]
     ldr  r0, [r0, #0]
+    ldr.w r2, [sl]
     blx  r2
     b    4f
 5:  movs r0, #0
@@ -512,6 +513,20 @@ sigh:
     movw r0, #0x5009
     mov  r1, sp
     ldr  r2, [sp, #0]
+    bl   rec3
+    mov  r4, sp
+    adds r4, #32
+    movw r0, #0x500a
+    ldr  r1, [r4]
+    ldr  r2, [r4, #4]
+    bl   rec3
+    movw r0, #0x500b
+    ldr  r1, [r4, #0xdc]
+    ldr  r2, [r4, #0x0c]
+    bl   rec3
+    movw r0, #0x500c
+    ldr  r1, [r4, #0xa0]
+    ldr  r2, [r4, #0xac]
     bl   rec3
 6:
     pop  {r0,r1,r2,r3,r4,r5,r6,lr}

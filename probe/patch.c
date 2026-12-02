@@ -237,7 +237,7 @@ static u32 find_sym(u32 base, const char *name) {
         if (*(volatile u32 *)p == 2) { dyn = base + *(volatile u32 *)(p + 8); break; }
     }
     if (!dyn) return 0;
-    u32 strtab = 0, symtab = 0, strsz = 0, count = 0;
+    u32 strtab = 0, symtab = 0, strsz = 0, count = 0, gnu = 0;
     for (u32 d = dyn; ; d += 8) {
         u32 tag = *(volatile u32 *)d, val = *(volatile u32 *)(d + 4);
         if (tag == 0) break;
@@ -245,8 +245,31 @@ static u32 find_sym(u32 base, const char *name) {
         else if (tag == 6) symtab = base + val;
         else if (tag == 10) strsz = val;
         else if (tag == 4) count = *(volatile u32 *)(base + val + 4);
+        else if (tag == 0x6ffffef5) gnu = base + val;
     }
     if (!strtab || !symtab || !strsz) return 0;
+    if (!count && gnu) {
+        u32 nb = *(volatile u32 *)gnu;
+        u32 so = *(volatile u32 *)(gnu + 4);
+        u32 bs = *(volatile u32 *)(gnu + 8);
+        if (nb && nb < 65536 && bs && bs < 65536) {
+            u32 maxb = 0;
+            for (u32 i = 0; i < nb; i++) {
+                u32 b = *(volatile u32 *)(gnu + 16 + bs * 4 + i * 4);
+                if (b > maxb) maxb = b;
+            }
+            if (maxb >= so) {
+                u32 ch = gnu + 16 + bs * 4 + nb * 4;
+                u32 i = maxb;
+                while (i < 200000) {
+                    u32 c = *(volatile u32 *)(ch + (i - so) * 4);
+                    i++;
+                    if (c & 1) break;
+                }
+                count = i;
+            }
+        }
+    }
     int nl = slen(name);
     u32 off = 0;
     for (u32 i = 0; i + nl < strsz; i++) {
@@ -263,7 +286,7 @@ static u32 find_sym(u32 base, const char *name) {
             u32 v = *(volatile u32 *)(sym + 4);
             if (!v) continue;
             u32 a = base + v;
-            if (a < base || a > base + 0x600000) return 0;
+            if (a < base || a > base + 0x600000) continue;
             return a;
         }
     }
@@ -448,6 +471,10 @@ static void do_patch(u32 base) {
         probe(0xcccc0025, base + 0x41c740);
         probe(0xcccc0026, base + 0x41c000);   /* page head */
         probe(0xcccc0027, base + 0x466c20);   /* 0x1c into callee */
+        {
+            int i;
+            for (i = 0; i < 12; i++) probe(0xcccc00a0 + i, base + 0x466c04 + i * 4);
+        }
     }
     if (!g_hooked) {
         int i;
@@ -482,6 +509,12 @@ static void __attribute__((noreturn)) watcher(void *arg) {
                     logrec(0xcccc0046, g_base, 0);
                     long v = ((long (*)(void *, void *))((u32)g_base + 0x499581))(0, 0);
                     logrec(0xcccc0049, (u32)v, 0);
+                    logrec(0xcccc0057, *(volatile u32 *)(g_page + 0x2d8), 0);
+                    *(volatile u32 *)(g_page + 0x2d8) = 0;
+                    logrec(0xcccc0058, 0, 0);
+                    *(volatile u32 *)(g_page + 0x2d8) = 0;
+                    v = ((long (*)(void *, void *, u32))((u32)g_base + 0x466c04 + 1))((void *)0, (void *)0, 0);
+                    logrec(0xcccc0059, (u32)v, 0);
                     for (;;) sys3(SYS_nanosleep, (long)g_ts, 0, 0);
                 }
             }
