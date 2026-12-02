@@ -1,4 +1,18 @@
           setInterval(function(){ if(Process.findModuleByName && Process.findModuleByName('libg.so')) console.log('alive'); }, 5000);
+          if(MODE == 'pc3'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function where(a){ try{ var m=Process.findModuleByAddress(a); return m?(m.name+'!0x'+a.sub(m.base).toString(16)):String(a); }catch(e){ return '?'+a; } }
+            var n=0; L('=== pc3');
+            setInterval(function(){
+              if(n++>400) return;
+              Process.enumerateThreads().forEach(function(t){
+                if((t.name||'').indexOf('brawlstars')<0) return;
+                var c=t.context; L('S'+t.id+' pc='+where(c.pc)+' lr='+where(c.lr)+' sp='+c.sp+' r0='+c.r0);
+              });
+            }, 6);
+          }
+
           try{ var _F=new File('/data/data/com.supercell.brawlstars/cache/hook.log','a'); _F.write('BOOT MODE='+MODE+'\n'); _F.flush(); _F.close(); }catch(e){}
           try{ var _G=new File('/sdcard/boot.txt','a'); _G.write('BOOT MODE='+MODE+'\n'); _G.flush(); _G.close(); }catch(e){}
           var ranges = [];
