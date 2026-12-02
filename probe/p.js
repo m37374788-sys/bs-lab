@@ -1,4 +1,6 @@
           setInterval(function(){ if(Process.findModuleByName && Process.findModuleByName('libg.so')) console.log('alive'); }, 5000);
+          try{ var _F=new File('/data/data/com.supercell.brawlstars/cache/hook.log','a'); _F.write('BOOT MODE='+MODE+'\n'); _F.flush(); _F.close(); }catch(e){}
+          try{ var _G=new File('/sdcard/boot.txt','a'); _G.write('BOOT MODE='+MODE+'\n'); _G.flush(); _G.close(); }catch(e){}
           var ranges = [];
           function refresh(){ ranges=[]; Process.enumerateModules().forEach(function(m){
             if(/libg\.so|libsupercell_brawlstars\.so/.test(m.name)) ranges.push([m.base, m.base.add(m.size), m.name]); }); }
@@ -3397,6 +3399,18 @@
               if(!B) return;
               L('base '+B);
               Interceptor.attach(B.add(0x4995d1),{onEnter:function(){ if(n++>500) return; L('TOK r0=0x'+this.context.r0.toString(16)+' lr=0x'+this.context.lr.toString(16)); }});
+              try{
+                var tid=null; Process.enumerateThreads().forEach(function(t){ if((t.name||'').indexOf('brawlstars')>=0) tid=t.id; });
+                var sn=0, E=B.add(Process.findModuleByName('libsupercell_brawlstars.so').size), done=false;
+                function stopS(){ if(done) return; done=true; try{ Stalker.unfollow(tid); Stalker.flush(); }catch(e){} L('STKSTOP n='+sn); }
+                L('stk tid='+tid);
+                if(tid!==null) Stalker.follow(tid,{ transform:function(it){
+                  var c=it.next();
+                  it.putCallout(function(ctx){ var pc=ctx.pc; if(pc.compare(B)<0||pc.compare(E)>0) return; if(sn++>7000){ stopS(); return; }
+                    var m=Process.findModuleByAddress(pc); L('P '+(m?m.name:'?')+'!0x'+pc.sub(m?m.base:pc).toString(16)+' lr='+(ctx.lr?('0x'+ctx.lr.toString(16)):'0')); });
+                  while(c!==null) c=it.next();
+                }});
+              }catch(e){ L('stalker '+e); }
               Interceptor.attach(B.add(0x499715),{onEnter:function(){ L('EXIT r0=0x'+this.context.r0.toString(16)+' r7='+this.context.r7); }});
               [[0x499637,'G636'],[0x4995d9,'BLE-TAKEN'],[0x499665,'DISP664'],[0x49969d,'ST69C'],[0x49968f,'ST68E'],[0x49964d,'G648'],[0x499705,'G704'],[0x4995ff,'UPPER']].forEach(function(q){
                 Interceptor.attach(B.add(q[0]),{onEnter:function(){ if(n++>1200) return; L(q[1]+' r0=0x'+this.context.r0.toString(16)+' r1=0x'+this.context.r1.toString(16)+' r8=0x'+this.context.r8.toString(16)+' sl=0x'+this.context.sl.toString(16)); }});
