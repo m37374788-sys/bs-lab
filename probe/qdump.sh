@@ -18,7 +18,7 @@ chmod 777 /data/local/tmp/qm
 bp=${b%???}
 n=0
 while [ $n -lt 20 ]; do
-  for pair in a:150 b:17c8 c:499000 d:466000 e:400000; do
+  for pair in a:400000 b:416000 c:440000 d:466000 e:499000; do
     nm=${pair%%:*}; op=${pair##*:}
     pp=$(printf '%x' $((0x$op >> 12)))
     sk=$((0x$bp + 0x$pp))
