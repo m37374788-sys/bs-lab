@@ -3339,6 +3339,24 @@
             if(sc) Interceptor.attach(sc,{onEnter:function(a){ var n=a[0].toInt32(); L('SYS '+n+' ra='+where(this.returnAddress)); }});
             setInterval(function(){ L('hb'); }, 300);
           }
+          if(MODE == 'pth'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            var B=null, n=0, on=false;
+            L('=== pth');
+            function install(){
+              if(B) return;
+              Process.enumerateModules().forEach(function(x){ if(x.name.indexOf('supercell_brawlstars')>=0) B=x.base; });
+              if(!B) return;
+              [[0x4995d1,'DISP'],[0x4995d5,'bgt_d5d4'],[0x4995d7,'cmp_lr'],[0x4995db,'cmp_r4'],[0x4995e1,'mov_2a39'],[0x4995ff,'cmp_r2'],[0x49963b,'r63a'],[0x49964f,'r64e'],[0x499705,'r704'],[0x499715,'EXIT'],[0x499649,'succ_mov']].forEach(function(q){
+                Interceptor.attach(B.add(q[0]),{onEnter:function(){ if(!on) return; if(n++>400) return; L(q[1]+' r0=0x'+this.context.r0.toString(16)+' r1=0x'+this.context.r1.toString(16)); }});
+              });
+              L('hooked');
+            }
+            var dl=Module.findExportByName(null,'android_dlopen_ext');
+            if(dl) Interceptor.attach(dl,{onLeave:function(){ try{ install(); }catch(e){ L('IE '+e); } }});
+            setTimeout(function(){ on=true; L('GO'); }, 9000);
+          }
           if(MODE == 'dis' || MODE == 'dis2'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
