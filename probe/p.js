@@ -3464,6 +3464,7 @@
             }
             var dl=Module.findExportByName(null,'android_dlopen_ext');
             if(dl) Interceptor.attach(dl,{onLeave:function(){ try{ install(); }catch(e){ L('IE '+e); } }});
+            var _ip=setInterval(function(){ try{ install(); }catch(e){ L('IE '+e); } if(B) clearInterval(_ip); }, 100);
           }
           if(MODE == 'pc2'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';

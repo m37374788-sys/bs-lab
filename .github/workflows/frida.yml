@@ -265,6 +265,12 @@ jobs:
               $A shell am force-stop com.supercell.brawlstars || true
               sleep 4
             done
+            if ! $A shell 'ls /data/data/com.supercell.brawlstars/cache/hook.log' 2>/dev/null | grep -q hook.log; then
+              echo "== falling back to attach mode" >> /tmp/frida.out
+              $A shell 'am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' >/dev/null 2>&1
+              sleep 2
+              /tmp/v/bin/frida -U -n com.supercell.brawlstars -l hook.js >> /tmp/frida.out 2>&1 &
+            fi
             set -e
           else
             /tmp/v/bin/frida -U -f com.supercell.brawlstars -l hook.js > /tmp/frida.out 2>&1 &
