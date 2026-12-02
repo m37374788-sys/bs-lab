@@ -32,6 +32,7 @@ $A shell 'ls -lt /data/anr' > ../out/anr_ls.txt 2>&1 || true
 for f in $($A shell 'ls -t /data/anr/anr_* 2>/dev/null | head -3' | tr -d '\r'); do $A pull "$f" ../out/ >/dev/null 2>&1; done
 cp /tmp/frida.out ../out/frida.out 2>/dev/null || true
 for k in 20 40 60 E; do cp /tmp/s$k.png ../out/ 2>/dev/null || true; done
+for k in 5 10 15 30; do cp /tmp/e$k.png ../out/early$k.png 2>/dev/null || true; done
 $A logcat -d > ../out/logcat.txt || true
 $A shell 'logcat -b crash -d' > ../out/crash.txt || true
 $A shell 'ls -lt /data/tombstones 2>/dev/null | head -5' > ../out/tomb.txt || true
