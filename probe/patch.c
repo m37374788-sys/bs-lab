@@ -76,6 +76,7 @@ extern const u8 _binary_blob_bin_end[];
 
 /* blob layout (secs/lb.ld) */
 #define WANT_HANDLER 1
+#define WANT_HOOK 1
 #define WANT_CALL 0
 #define WCALL 0xf58
 #define CAVE_OFF 0x0
@@ -403,7 +404,7 @@ static void do_patch(u32 base) {
     *(volatile u32 *)(g_page + LITP2) = g_page + ENTBUF;
     *(volatile u32 *)(g_page + LITP2B) = g_page + 0xe80;
     *(volatile u32 *)(g_page + LITP3) = g_page + SITESLOT;
-    *(volatile u32 *)(g_page + SITESLOT) = base + HOOK_OFF + 0x1b;
+    *(volatile u32 *)(g_page + SITESLOT) = base + HOOK_OFF + 9; /* 0x49967c: movw r0,#0x746f */
     *(volatile u32 *)(g_page + ECOUNT) = 0;
     *(volatile u32 *)(g_page + GUARD) = 0;
     *(volatile u32 *)(g_page + WCALL) = WANT_CALL;
@@ -528,6 +529,7 @@ long Java_com_bsmod_Patcher_fix(void *env, void *cls) {
     mlen = 0;
     if (!base) { logrec(0xcccc0001, 0, t0); return 0; }
     logrec(0xcccc0002, base, t0);
+    if (!WANT_HOOK) { logrec(0xcccc0003, base, spin); return 0; }
     do_patch(base);
     return 0;
 }

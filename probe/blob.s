@@ -426,7 +426,27 @@ abth:
 .thumb_func
 patch8:
     tst  r0, #1
+    bne  3f
+    ldr  r3, [r0]
+    lsrs r3, r3, #16
+    movw r12, #0xe92d
+    cmp  r3, r12
     beq  1f
+    movw r12, #0xe52d
+    cmp  r3, r12
+    beq  1f
+    movw r12, #0xe1a0
+    cmp  r3, r12
+    beq  1f
+    orr  r0, r0, #1
+    b    3f
+1:
+    movw r3, #0x04
+    movt r3, #0xe51f
+    str  r3, [r0]
+    str  r1, [r0, #4]
+    b    2f
+3:
     bic  r2, r0, #1
     movw r3, #0xf8df
     strh r3, [r2]
@@ -434,12 +454,6 @@ patch8:
     strh r3, [r2, #2]
     orr  r1, r1, #1
     str  r1, [r2, #4]
-    b    2f
-1:
-    movw r3, #0x04
-    movt r3, #0xe51f
-    str  r3, [r0]
-    str  r1, [r0, #4]
 2:
     bx   lr
 
