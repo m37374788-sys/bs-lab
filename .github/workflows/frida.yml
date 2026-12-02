@@ -445,6 +445,10 @@ jobs:
           else
             /tmp/v/bin/frida -U -f com.supercell.brawlstars -l hook.js > /tmp/frida.out 2>&1 &
           fi
+          set +e
+          $A shell 'su 0 cat /data/local/tmp/pfx/pf.bin' > ../out/pf.bin 2>/dev/null || true
+          $A shell 'su 0 ls -l /data/local/tmp/pfx/' > ../out/pfls.txt 2>&1 || true
+          $A shell 'logcat -d' > ../out/logcat_early.txt || true
           for k in 1 2 3 5; do sleep 1; $A shell "pidof com.supercell.brawlstars; ps -A 2>&1 | grep -i brawl" > ../out/ps$k.txt 2>&1 || true; done
           $A shell 'command -v strace; command -v toybox; ls /system/bin | grep -i -E "strace|gdb|ll?db"' > ../out/tools.txt 2>&1 || true
           for k in 20 40 60; do
