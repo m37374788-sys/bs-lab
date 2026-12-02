@@ -3446,12 +3446,12 @@
                   L('  A '+s1); L('  B '+s2);
                 }});
               }
-              var snap={1000:1,20000:1,100000:1,300000:1,900000:1};
+              var snap={20000:1,100000:1};
               function R(c,k){ try{ var v=c[k]; return v===undefined?'u':('0x'+v.toString(16)); }catch(e){ return 'E'; } }
               function dumpit(tag,c){
                 try{
                   var out=[tag+' t='+Date.now()+' n='+n+' r0='+R(c,'r0')+' r1='+R(c,'r1')+' r2='+R(c,'r2')+' r3='+R(c,'r3')+' r4='+R(c,'r4')+' r5='+R(c,'r5')+' r6='+R(c,'r6')+' r7='+R(c,'r7')+' r8='+R(c,'r8')+' r9='+R(c,'r9')+' sl='+R(c,'sl')+' fp='+R(c,'fp')+' ip='+R(c,'ip')+' sp='+R(c,'sp')+' lr='+R(c,'lr')];
-                  [['F7',c.r7,-0x60,0xa0],['F9',c.r9,-0x40,0x80],['SP',c.sp,0,0x40],['FP',c.fp,-0x20,0x40]].forEach(function(q){
+                  [['F7',c.r7,-0x60,0xa0],['F9',c.r9,-0x40,0x80],['SP',c.sp,0,0x40],['FP',c.fp,-0x20,0x40],['LR',c.lr,-0x60,0xc0]].forEach(function(q){
                     try{ out.push(q[0]+' '+hexdump(ptr(q[1]).add(q[2]),{length:q[3],header:false,ansi:false}).replace(/\s+/g,' ')); }catch(e){ out.push(q[0]+' ERR'); }
                   });
                   buf.push(out.join('\n')); F();
