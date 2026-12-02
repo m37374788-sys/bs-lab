@@ -1,0 +1,512 @@
+.syntax unified
+.thumb
+
+.macro LOGTHUNK tag
+    push {r0,r1,r2,r3,r4,lr}
+    ldr  r2, [sp, #20]
+    mov  r1, r0
+    movw r0, #:lower16:(\tag)
+    movt r0, #:upper16:(\tag)
+    bl   lg3
+    pop  {r0,r1,r2,r3,r4,lr}
+    movs r0, #0
+    bx   lr
+.endm
+
+/* entry: r2 = callee, on return r0 must be callee's value at [fp] */
+.section .ca,"ax"
+.thumb
+.thumb_func
+caveA:
+    ldr  r12, litp2
+    stmia.w r12, {r0-r11}
+    str  sp, [r12, #48]
+    str  lr, [r12, #52]
+    str  r12, [r12, #56]
+    ldr  r3, litp2b
+    movw r1, #0x0039
+    movt r1, #0xaaaa
+    str  r1, [r3]
+    movw r1, #0xca7e
+    movt r1, #0xca7e
+    str  r1, [r3, #4]
+    ldr  r0, lit
+    str  r0, [r3, #8]
+    movw r1, #0x0030
+    movt r1, #0xaaaa
+    str  r1, [r3, #12]
+    sub  r2, r2, r0
+    str  r2, [r3, #16]
+    ldr  r1, litp
+    ldr  r2, [r1, #0x2dc]
+    adds r2, #1
+    str  r2, [r1, #0x2dc]
+    str  r2, [r3, #20]
+    movw r1, #0x0031
+    movt r1, #0xaaaa
+    str  r1, [r3, #24]
+    ldr  r2, [r12, #0]
+    str  r2, [r3, #28]
+    ldr  r2, [r12, #4]
+    str  r2, [r3, #32]
+    movw r1, #0x0032
+    movt r1, #0xaaaa
+    str  r1, [r3, #36]
+    ldr  r2, [r12, #28]
+    str  r2, [r3, #40]
+    ldr  r2, [r12, #48]
+    str  r2, [r3, #44]
+    movw r1, #0x0033
+    movt r1, #0xaaaa
+    str  r1, [r3, #48]
+    ldr  r2, [r12, #52]
+    str  r2, [r3, #52]
+    ldr  r2, [r12, #16]
+    str  r2, [r3, #56]
+    movw r1, #0x0034
+    movt r1, #0xaaaa
+    str  r1, [r3, #60]
+    ldr  r2, [r12, #20]
+    str  r2, [r3, #64]
+    ldr  r2, [r12, #24]
+    str  r2, [r3, #68]
+    movw r1, #0x0035
+    movt r1, #0xaaaa
+    str  r1, [r3, #72]
+    ldr  r2, [r12, #32]
+    str  r2, [r3, #76]
+    ldr  r2, [r12, #36]
+    str  r2, [r3, #80]
+    movw r1, #0x0036
+    movt r1, #0xaaaa
+    str  r1, [r3, #84]
+    ldr  r2, [r12, #40]
+    str  r2, [r3, #88]
+    ldr  r2, [r12, #44]
+    str  r2, [r3, #92]
+    ldr  r1, litp
+    ldr  r1, [r1, #0x2e0]
+    ldr  r1, [r1]
+    cmp  r1, #0
+    blt  9f
+    mov  r0, r1
+    ldr  r1, litp2b
+    movs r2, #96
+    movs r7, #4
+    svc  #0
+9:
+    ldr  r12, litp2
+    ldmia.w r12!, {r0-r11}
+    ldr  sp, [r12]
+    ldr  lr, [r12, #4]
+    push {r0, r1, r2, r3, r4, r5, r6, r7, lr}
+    ldr  r5, [r2, #-1]
+    ldr  r4, [r7, #-36]
+    ldr  r3, [r7, #-40]
+    mov  r6, sp
+    ldr  r1, litp
+    movw r2, #0xf00
+    add  r1, r2
+    movw r2, #0x003b
+    movt r2, #0xaaaa
+    str  r2, [r1]
+    str  r0, [r1, #4]
+    str  r5, [r1, #8]
+    str  r4, [r1, #12]
+    str  r3, [r1, #16]
+    ldr  r2, [r12, #52]
+    str  r2, [r1, #20]
+    ldr  r2, litp
+    ldr  r2, [r2, #0x2e0]
+    ldr  r2, [r2]
+    cmp  r2, #0
+    blt  4f
+    mov  r0, r2
+    ldr  r1, litp
+    movw r2, #0xf00
+    add  r1, r2
+    movs r2, #24
+    movs r7, #4
+    svc  #0
+4:  movs r5, #0
+5:  ldr  r2, [r6, r5, lsl #2]
+    movs r0, #0x54
+    lsls r0, r0, #8
+    add  r0, r5
+    bl   rec3
+    adds r5, #1
+    cmp  r5, #32
+    blt  5b
+    ldr  r2, [r4]
+    ldr  r1, litp
+    movw r3, #0xf20
+    add  r1, r3
+    movw r3, #0x003e
+    movt r3, #0xaaaa
+    str  r3, [r1]
+    str  r2, [r1, #4]
+    movs r2, #0
+    str  r2, [r1, #8]
+    ldr  r2, litp
+    ldr  r2, [r2, #0x2e0]
+    ldr  r2, [r2]
+    cmp  r2, #0
+    blt  6f
+    mov  r0, r2
+    ldr  r1, litp
+    movw r3, #0xf20
+    add  r1, r3
+    movs r2, #12
+    movs r7, #4
+    svc  #0
+    ldr  r1, litp2
+    ldr  r2, [r1, #8]
+    ldr  r6, litp
+    movw r0, #0xf60
+    add  r0, r6
+    movs r1, #0
+    str  r1, [r0]
+    movw r1, #:lower16:2000000
+    movt r1, #:upper16:2000000
+    str  r1, [r0, #4]
+    movs r5, #0
+    movw r4, #0xb5f0
+    movt r4, #0xaf03
+9:  ldr  r3, [r2, #-1]
+    cmp  r3, r4
+    beq  8f
+    adds r5, #1
+    cmp  r5, #21
+    bge  8f
+    movw r0, #0xf60
+    add  r0, r6
+    movs r1, #0
+    movs r7, #162
+    svc  #0
+    b    9b
+8:  mov  r0, r6
+    movw r1, #0xf30
+    add  r0, r1
+    stmia.w r0, {r3, r5}
+8:  ldr  r1, litp2
+    movs r0, #0
+    cmp  r3, r4
+    beq  7f
+    movs r0, #1
+7:  str  r0, [r1, #24]
+    movs r0, #0x3d
+    movt r0, #0xaaaa
+    mov  r1, r3
+    mov  r2, r5
+    bl   rec3
+    ldr  r1, litp2
+    ldr  r2, [r1, #8]
+6:
+    pop  {r0, r1, r2, r3, r4, r5, r6, r7, lr}
+    ldr  ip, litp
+    ldr  ip, [ip, #0xf58]
+    cmp  ip, #0
+    beq  5f
+    ldr  ip, litp2
+    ldr  r6, [ip, #24]
+    cmp  r6, #1
+    beq  5f
+    ldr  r1, [r0, #0]
+    ldr.w r0, [r7, #-36]
+    ldr  r0, [r0, #0]
+    blx  r2
+    b    4f
+5:  movs r0, #0
+4:
+    ldr  r1, litp2b
+    movw r12, #0x003c
+    movt r12, #0xaaaa
+    stmia.w r1, {r0, r7, r12}
+    ldr  r2, litp
+    ldr  r2, [r2, #0x2e0]
+    ldr  r2, [r2]
+    cmp  r2, #0
+    blt  3f
+    mov  r0, r2
+    movs r2, #12
+    movs r7, #4
+    svc  #0
+3:  ldr  r0, [r1]
+    ldr  r7, [r1, #4]
+    movw r2, #0x563f
+    mov  lr, sl
+    mov  sl, r9
+    mov  r9, r8
+    movt r2, #0x605c
+    mov  r8, r6
+    ldr  ip, litp3
+    ldr  ip, [ip]
+    bx   ip
+
+.ltorg
+.balign 4
+rec3:
+    ldr  r12, litp2b
+    stmia.w r12, {r0, r1, r2}
+    ldr  r3, litp
+    ldr  r3, [r3, #0x2e0]
+    ldr  r3, [r3]
+    cmp  r3, #0
+    blt  1f
+    push {r0, r1, lr}
+    mov  r0, r3
+    mov  r1, r12
+    movs r2, #12
+    movs r7, #4
+    svc  #0
+    pop  {r0, r1, lr}
+1:  bx   lr
+
+.org 0x2c0
+lit:
+    .word 0
+litp:
+    .word 0
+litp2:
+    .word 0
+litp2b:
+    .word 0
+litp3:
+    .word 0
+siteslot:
+    .word 0
+
+.org 0x2d8
+guard:
+    .word 0
+ecount:
+    .word 0
+
+.section .cg,"ax"
+.balign 4
+entbuf:
+    .space 96
+.org 0x80
+buf2:
+    .space 0x78
+
+
+
+
+
+.section .cb,"ax"
+.thumb
+.thumb_func
+.balign 4
+fdslot:
+    .word 0
+.thumb_func
+logb:
+    push {r0,r1,r2,r3,r4,r5,r7,lr}
+    mov  r4, r0
+    mvns r0, #99
+    adr  r1, path
+    movw r2, #0x441
+    movw r3, #0x1b6
+    movw r7, #322
+    svc  #0
+    cmp  r0, #0
+    blt  1f
+    mov  r5, r0
+    mov  r0, r5
+    mov  r1, r4
+    movs r2, #12
+    movs r7, #4
+    svc  #0
+    mov  r0, r5
+    movs r7, #6
+    svc  #0
+1:
+    pop  {r0,r1,r2,r3,r4,r5,r7,lr}
+    bx   lr
+
+.balign 4
+path:
+    .asciz "/data/local/tmp/pfx/pf.bin"
+
+/* generic logger: r0=tag r1=val r2=arg */
+.section .cl,"ax"
+.thumb
+.thumb_func
+.thumb_func
+lg3:
+    push {r1,r2,r3,lr}
+    sub  sp, #12
+    str  r0, [sp, #0]
+    str  r1, [sp, #4]
+    str  r2, [sp, #8]
+    mov  r0, sp
+    movs r1, #12
+    bl   logb
+    add  sp, #12
+    pop  {r1,r2,r3,lr}
+    bx   lr
+
+/* tgkill(pid, tid, sig) */
+/* dbg: openat(AT_FDCWD, dbgpath, O_WRONLY|O_CREAT|O_APPEND, 0666) -> fd */
+.section .cd,"ax"
+.thumb
+.thumb_func
+.balign 4
+dbgopen:
+    push {r4, lr}
+    mvns r0, #99
+    adr  r1, dbgpath
+    movw r2, #0x441
+    movw r3, #0x1b6
+    movw r7, #322
+    svc  #0
+    pop  {r4, pc}
+
+.balign 4
+dbgpath:
+    .asciz "/data/local/tmp/pfx/dbg.bin"
+
+
+.section .ct,"ax"
+.thumb
+.thumb_func
+tgth:
+    push {r0,r1,r2,r3,r4,lr}
+    mov  r3, r2
+    mov  r2, r0
+    lsl  r2, r2, #16
+    orr  r2, r2, r1
+    ldr  r4, [sp, #20]
+    mov  r1, r2
+    mov  r2, r4
+    movw r0, #:lower16:(0xEEEE0001)
+    movt r0, #:upper16:(0xEEEE0001)
+    bl   lg3
+    pop  {r0,r1,r2,r3,r4,lr}
+    movs r0, #0
+    bx   lr
+
+/* kill(pid, sig) */
+.section .cr,"ax"
+.thumb
+.thumb_func
+kith:
+    push {r0,r1,r2,r3,r4,lr}
+    ldr  r2, [sp, #20]
+    mov  r1, r0
+    movw r0, #:lower16:(0xEEEE0004)
+    movt r0, #:upper16:(0xEEEE0004)
+    bl   lg3
+    pop  {r0,r1,r2,r3,r4,lr}
+    movs r0, #0
+    bx   lr
+
+.section .cs,"ax"
+.thumb
+.thumb_func
+sgh:
+    LOGTHUNK 0xEEEE0005
+
+.section .ce,"ax"
+.thumb
+.thumb_func
+exth:
+    LOGTHUNK 0xEEEE0002
+
+.section .cab,"ax"
+.thumb
+.thumb_func
+abth:
+    LOGTHUNK 0xEEEE0003
+
+/* patch8: r0=target (bit0 = thumb form) r1=dest -> 8-byte absolute jump */
+.section .cp,"ax"
+.thumb
+.thumb_func
+patch8:
+    tst  r0, #1
+    beq  1f
+    bic  r2, r0, #1
+    movw r3, #0xf8df
+    strh r3, [r2]
+    movw r3, #0xf000
+    strh r3, [r2, #2]
+    orr  r1, r1, #1
+    str  r1, [r2, #4]
+    b    2f
+1:
+    movw r3, #0x04
+    movt r3, #0xe51f
+    str  r3, [r0]
+    str  r1, [r0, #4]
+2:
+    bx   lr
+
+/* crash handler: log sig + pc + lr, then spin (debug builds only)
+   uc_mcontext: arm_pc at uc+92, arm_lr at uc+56 (bionic arm ucontext) */
+.section .crst,"ax"
+.thumb
+.thumb_func
+rest:
+    movs r7, #173
+    svc  #0
+
+
+.section .ch,"ax"
+.thumb
+.balign 4
+chs:
+    .word 0, 0, 0
+chp:
+    .word 0
+pageslot:
+    .word 0
+.thumb_func
+sigh:
+    push {r0,r1,r2,r3,r4,r5,r6,lr}
+    movw r0, #0x5007
+    bl   rec3
+    ldr  r6, pageslot
+    movw r0, #0x5008
+    bl   rec3
+    ldr  r4, [sp, #4]
+    adds r4, #0x80
+    ldr  r5, [r6, #0x2d8]
+    cmp  r5, #0
+    bne  6f
+    movs r5, #1
+    str  r5, [r6, #0x2d8]
+    movs r5, #0
+7:  mov  r1, r5
+    ldr  r2, [sp, r5, lsl #2]
+    movs r0, #0x55
+    lsls r0, r0, #8
+    add  r0, r5
+    bl   rec3
+    adds r5, #1
+    cmp  r5, #96
+    blt  7b
+    movw r0, #0x5003
+    ldr  r1, [sp, #0x54]
+    ldr  r2, [sp, #0x78]
+    bl   rec3
+    movw r0, #0x5004
+    ldr  r1, [sp, #0x40]
+    ldr  r2, [sp, #0x64]
+    bl   rec3
+    movw r0, #0x5009
+    mov  r1, sp
+    ldr  r2, [sp, #0]
+    bl   rec3
+6:
+    pop  {r0,r1,r2,r3,r4,r5,r6,lr}
+    movs r7, #173
+    svc  #0
+
+.section .cy,"ax"
+.thumb
+.thumb_func
+stub:
+    ldr.w pc, [pc, #0]
+    .word 1
