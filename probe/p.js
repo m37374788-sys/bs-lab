@@ -3351,6 +3351,9 @@
               L('base '+B);
               Interceptor.attach(B.add(0x4995d1),{onEnter:function(){ if(n++>500) return; L('TOK r0=0x'+this.context.r0.toString(16)+' lr=0x'+this.context.lr.toString(16)); }});
               Interceptor.attach(B.add(0x499715),{onEnter:function(){ L('EXIT r0=0x'+this.context.r0.toString(16)+' r7='+this.context.r7); }});
+              [[0x499637,'G636'],[0x4995d9,'BLE-TAKEN'],[0x499665,'DISP664'],[0x49969d,'ST69C'],[0x49968f,'ST68E'],[0x49964d,'G648'],[0x499705,'G704'],[0x4995ff,'UPPER']].forEach(function(q){
+                Interceptor.attach(B.add(q[0]),{onEnter:function(){ if(n++>1200) return; L(q[1]+' r0=0x'+this.context.r0.toString(16)+' r1=0x'+this.context.r1.toString(16)+' r8=0x'+this.context.r8.toString(16)+' sl=0x'+this.context.sl.toString(16)); }});
+              });
             }
             var dl=Module.findExportByName(null,'android_dlopen_ext');
             if(dl) Interceptor.attach(dl,{onLeave:function(){ try{ install(); }catch(e){ L('IE '+e); } }});
