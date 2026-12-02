@@ -318,6 +318,26 @@ jobs:
               /tmp/v/bin/frida -U -n com.supercell.brawlstars -l hook.js >> /tmp/frida.out 2>&1 &
             fi
             set -e
+          elif [ '${{ inputs.mode }}' = 'nz' ]; then
+            set +e
+            : > /tmp/frida.out
+            for u in 1 2 3 4; do
+              $A unroot >> /tmp/frida.out 2>&1
+              sleep 3
+              adb connect 127.0.0.1:5555 >/dev/null 2>&1
+              idnow=$($A shell id 2>&1 | tr -d '\r')
+              echo "id[$u]=$idnow" >> /tmp/frida.out
+              case "$idnow" in *uid=0*) sleep 4;; *) break;; esac
+            done
+            $A shell 'pkill -f /data/local/tmp/fs' >/dev/null 2>&1
+            sleep 1
+            echo "fs procs: $($A shell 'ps -A | grep -c "[f]s$"' 2>&1 | tr -d '\r')" >> /tmp/frida.out
+            $A shell 'rm -f /data/data/com.supercell.brawlstars/cache/pf.bin' >/dev/null 2>&1
+            $A logcat -c
+            $A shell am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp >> /tmp/frida.out 2>&1
+            for k in 5 10 15 30; do sleep $k; echo "pid[$k]=$($A shell pidof com.supercell.brawlstars | tr -d '\r')" >> /tmp/frida.out; done
+            $A shell 'ls -l /data/data/com.supercell.brawlstars/cache/pf.bin' >> /tmp/frida.out 2>&1
+            set -e
           else
             /tmp/v/bin/frida -U -f com.supercell.brawlstars -l hook.js > /tmp/frida.out 2>&1 &
           fi
@@ -345,6 +365,7 @@ jobs:
           for f in $($A shell 'ls -t /data/tombstones/tombstone_* 2>/dev/null | grep -v "\.pb$" | head -2' | tr -d '\r'); do $A pull "$f" ../out/ >/dev/null 2>&1; done
           $A shell 'dmesg | tail -30' > ../out/dmesg.txt || true
           $A pull /data/data/com.supercell.brawlstars/cache/sc_dump.bin ../out/ >/dev/null 2>&1 || true
+          $A pull /data/data/com.supercell.brawlstars/cache/pf.bin ../out/ >/dev/null 2>&1 || true
           $A pull /data/data/com.supercell.brawlstars/cache/hook.log ../out/ >/dev/null 2>&1 || true
           $A pull /sdcard/pc3.log ../out/ >/dev/null 2>&1 || true
           cp /tmp/ths.txt ../out/ 2>/dev/null || true
