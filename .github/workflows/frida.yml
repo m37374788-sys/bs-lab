@@ -248,12 +248,18 @@ jobs:
             $A shell "nohup strace -f -tt -o /data/local/tmp/st2.txt -e trace=kill,tgkill,tkill,exit_group -p $Z >/data/local/tmp/st2.err 2>&1 &"
             sleep 2
             $A shell 'am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' > /tmp/frida.out 2>&1 &
-          elif [ '${{ inputs.mode }}' = 'ex' ] || [ '${{ inputs.mode }}' = 'dis' ] || [ '${{ inputs.mode }}' = 'pth' ] || [ '${{ inputs.mode }}' = 'stk' ] || [ '${{ inputs.mode }}' = 'pc3' ] || [ '${{ inputs.mode }}' = 'tr' ] || [ '${{ inputs.mode }}' = 'mm' ] || [ '${{ inputs.mode }}' = 'xt' ] || [ '${{ inputs.mode }}' = 'psm' ] || [ '${{ inputs.mode }}' = 'rt' ]; then
+          elif [ '${{ inputs.mode }}' = 'ex' ] || [ '${{ inputs.mode }}' = 'dis' ] || [ '${{ inputs.mode }}' = 'pth' ] || [ '${{ inputs.mode }}' = 'stk' ] || [ '${{ inputs.mode }}' = 'pc3' ] || [ '${{ inputs.mode }}' = 'tr' ] || [ '${{ inputs.mode }}' = 'mm' ] || [ '${{ inputs.mode }}' = 'xt' ] || [ '${{ inputs.mode }}' = 'psm' ] || [ '${{ inputs.mode }}' = 'rt' ] || [ '${{ inputs.mode }}' = 'tiny' ]; then
             set +e
-            $A unroot > /tmp/frida.out 2>&1
-            sleep 3
+            : > /tmp/frida.out
+            for u in 1 2 3 4; do
+              $A unroot >> /tmp/frida.out 2>&1
+              sleep 3
+              adb connect 127.0.0.1:5555 >/dev/null 2>&1
+              idnow=$($A shell id 2>&1 | tr -d '\r')
+              echo "id[$u]=$idnow" >> /tmp/frida.out
+              case "$idnow" in *uid=0*) sleep 4;; *) break;; esac
+            done
             adb connect 127.0.0.1:5555 >/dev/null 2>&1
-            echo "id after unroot: $($A shell id 2>&1 | tr -d '\r')" >> /tmp/frida.out
             echo "adb.root prop: $($A shell getprop service.adb.root 2>&1 | tr -d '\r')" >> /tmp/frida.out
             $A shell 'ls -l /system/xbin/su /system/bin/su 2>&1' >> /tmp/frida.out
             $A shell 'mkdir -p /data/data/com.supercell.brawlstars/cache' || true
