@@ -3473,7 +3473,7 @@
                     if(r.file && r.file.path) return;
                     if(i>12) return;
                     var f=null;
-                    try{ f=new File('/data/data/com.supercell.brawlstars/cache/'+tag+i+'.bin','wb'); }catch(e){ idx.push(i+' OPENERR'); i++; return; }
+                    try{ f=new File('/data/local/tmp/'+tag+i+'.bin','wb'); }catch(e){ idx.push(i+' OPENERR'); i++; return; }
                     var done=0, CH=0x100000;
                     while(done<r.size && done<0x3000000){
                       var n2=Math.min(CH, r.size-done);
