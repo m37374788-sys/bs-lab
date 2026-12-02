@@ -3425,7 +3425,7 @@
                   onLeave:function(rv){ if(this.c>20000) return; L('RET i='+this.c+' v='+rv+' a0='+W(this.context.r0)); }
                 });
               }
-              [[0x499637,'G636'],[0x4995d9,'BLE-TAKEN'],[0x499665,'DISP664'],[0x49969d,'ST69C'],[0x49968f,'ST68E'],[0x49964d,'G648'],[0x499705,'G704'],[0x4995ff,'UPPER'],[0x49967f,'POST-RT'],[0x49967d,'CALL'],[0x499619,'AT618'],[0x49964b,'B648']].forEach(function(q){
+              [[0x499637,'G636'],[0x4995d9,'BLE-TAKEN'],[0x499665,'DISP664'],[0x49969d,'ST69C'],[0x49968f,'ST68E'],[0x49964d,'G648'],[0x499705,'G704'],[0x4995ff,'UPPER'],[0x49967f,'POST-RT'],[0x49967c,'CALL'],[0x499619,'AT618'],[0x49964b,'B648']].forEach(function(q){
                 Interceptor.attach(B.add(q[0]),{onEnter:function(){ if(n++>4000) return; L(q[1]+' r0=0x'+this.context.r0.toString(16)+' r1=0x'+this.context.r1.toString(16)+' r2=0x'+this.context.r2.toString(16)+' lr=0x'+this.context.lr.toString(16)); }});
               });
             }
