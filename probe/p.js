@@ -3433,6 +3433,18 @@
                   onLeave:function(rv){ if(this.c>20000) return; L('RET i='+this.c+' v='+rv+' a0='+W(this.context.r0)); }
                 });
               }
+              if(MODE=='mm'){
+                var mm=0, ck=Module.findGlobalExportByName('memcmp');
+                L('mm hook '+ck);
+                if(ck) Interceptor.attach(ck,{onEnter:function(a){
+                  var sz=a[2].toInt32(); if(sz<20||sz>64) return; if(mm++>600) return;
+                  var s1='',s2='';
+                  try{ s1=hexdump(a[0],{length:sz,header:false,ansi:false}).replace(/\s+/g,' '); }catch(e){}
+                  try{ s2=hexdump(a[1],{length:sz,header:false,ansi:false}).replace(/\s+/g,' '); }catch(e){}
+                  L('MM sz='+sz+' ra=0x'+this.returnAddress.toString(16));
+                  L('  A '+s1); L('  B '+s2);
+                }});
+              }
               var an=0;
               [[0x499637,'G636'],[0x4995d9,'BLE-TAKEN'],[0x499665,'DISP664'],[0x49969d,'ST69C'],[0x49968f,'ST68E'],[0x49964d,'G648'],[0x499705,'G704'],[0x4995ff,'UPPER'],[0x49967f,'POST-RT'],[0x49967c,'CALL'],[0x499619,'AT618'],[0x49964b,'B648']].forEach(function(q){
                 try{ Interceptor.attach(B.add(q[0]),{onEnter:function(){ if(an++>3000) return; L(q[1]+' r0=0x'+this.context.r0.toString(16)+' r1=0x'+this.context.r1.toString(16)+' r2=0x'+this.context.r2.toString(16)+' lr=0x'+this.context.lr.toString(16)); }}); }catch(e){ L('AE 0x'+q[0].toString(16)+' '+e); }
