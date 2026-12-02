@@ -3465,6 +3465,25 @@
             var dl=Module.findExportByName(null,'android_dlopen_ext');
             if(dl) Interceptor.attach(dl,{onLeave:function(){ try{ install(); }catch(e){ L('IE '+e); } }});
             var _ip=setInterval(function(){ try{ install(); }catch(e){ L('IE '+e); } if(B) clearInterval(_ip); }, 100);
+            setTimeout(function(){
+                try{
+                  var idx=[], i=0;
+                  Process.enumerateRanges('---').forEach(function(r){
+                    if(r.protection.indexOf('x')<0) return;
+                    if(r.file && r.file.path) return;
+                    if(i>40) return;
+                    var sz=Math.min(r.size, 0x40000);
+                    try{
+                      var d=ptr(r.base).readByteArray(sz);
+                      var f=new File('/data/data/com.supercell.brawlstars/cache/a_'+i+'.bin','wb');
+                      f.write(d); f.flush(); f.close();
+                      idx.push(i+' 0x'+r.base.toString(16)+' 0x'+r.size.toString(16)+' '+r.protection);
+                    }catch(e){ idx.push(i+' ERR '+e); }
+                    i++;
+                  });
+                  L('ANON '+idx.join(' | '));
+                }catch(e){ L('ANONERR '+e); }
+              }, 6000);
           }
           if(MODE == 'pc2'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';

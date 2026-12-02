@@ -161,6 +161,7 @@ jobs:
             $A unroot >> /tmp/frida.out 2>&1
             sleep 3
             adb connect 127.0.0.1:5555 >/dev/null 2>&1
+            $A shell 'logcat -b events -s am_proc_died am_kill am_anr am_crash am_proc_start' > ../out/ev.txt 2>&1 &
             $A shell 'am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' >> /tmp/frida.out 2>&1
             $A shell 'for i in $(seq 1 200); do P=$(pidof com.supercell.brawlstars); if [ -n "$P" ] && [ -d /proc/$P ]; then echo "== $(date +%s) n=$(ls /proc/$P/task 2>/dev/null | wc -l)"; for t in /proc/$P/task/*; do echo "$(cat $t/comm 2>/dev/null)|$(cut -d" " -f14,15 $t/stat 2>/dev/null)"; done; else echo "== dead"; fi; sleep 15; done' > ../out/ths.txt 2>&1 &
             for k in 8 12 20 20; do sleep $k; echo "== t$k pid=$($A shell pidof com.supercell.brawlstars)" >> /tmp/frida.out 2>&1; $A shell 'logcat -b crash -d | tail -3' >> /tmp/frida.out 2>&1; done
@@ -301,6 +302,7 @@ jobs:
           cp /tmp/ths.txt ../out/ 2>/dev/null || true
           $A shell 'cat /data/local/tmp/st.txt /data/local/tmp/st2.txt /data/local/tmp/st2.err' > ../out/st.txt 2>&1 || true
           for f in $($A shell 'ls /data/local/tmp/an_*.bin 2>/dev/null' | tr -d '\r'); do $A pull "$f" ../out/ >/dev/null 2>&1; done
+          for f in $($A shell 'ls /data/data/com.supercell.brawlstars/cache/a_*.bin 2>/dev/null' | tr -d '\r'); do $A pull "$f" ../out/ >/dev/null 2>&1; done
           $A shell 'logcat -b events -d | grep -i "am_proc_died\|am_crash\|am_kill" | tail -10' > ../out/events.txt || true
           $A exec-out screencap -p > ../out/final.png || true
           head -40 ../out/frida.out
