@@ -306,7 +306,7 @@ jobs:
           cp /tmp/ths.txt ../out/ 2>/dev/null || true
           $A shell 'cat /data/local/tmp/st.txt /data/local/tmp/st2.txt /data/local/tmp/st2.err' > ../out/st.txt 2>&1 || true
           for f in $($A shell 'ls /data/local/tmp/an_*.bin 2>/dev/null' | tr -d '\r'); do $A pull "$f" ../out/ >/dev/null 2>&1; done
-          for f in $($A shell 'ls /data/data/com.supercell.brawlstars/cache/a_*.bin 2>/dev/null' | tr -d '\r'); do $A pull "$f" ../out/ >/dev/null 2>&1; done
+          for f in $($A shell 'ls /data/data/com.supercell.brawlstars/cache/a[ab]*.bin 2>/dev/null' | tr -d '\r'); do $A pull "$f" ../out/ >/dev/null 2>&1; done
           $A shell 'logcat -b events -d | grep -i "am_proc_died\|am_crash\|am_kill" | tail -10' > ../out/events.txt || true
           $A exec-out screencap -p > ../out/final.png || true
           head -40 ../out/frida.out
