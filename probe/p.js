@@ -165,6 +165,21 @@
             setTimeout(function(){ console.log('=== stage2 bt ==='); }, 1);
             setInterval(function(){ console.log('hb open='+c+' write='+c2); }, 1000);
           })();
+          if(MODE == 'xt'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function where(a){ try{ var m=Process.findModuleByAddress(a); return m?(m.name+'!0x'+a.sub(m.base).toString(16)):('0x'+a.toString(16)); }catch(e){ return '?'; } }
+            function bt(c){ try{ return Thread.backtrace(c, BacktraderFUZZY).slice(0,10).map(where).join(' < '); }catch(e){ return 'nobt'; } }
+            function bt2(c){ try{ return Thread.backtrace(c, Backtracer.FUZZY).slice(0,10).map(where).join(' < '); }catch(e){ return 'nobt'; } }
+            L('=== xt');
+            ['exit','_exit','abort','kill','tgkill','raise','pthread_exit','syscall','exit_group'].forEach(function(n){
+              var e=Module.findGlobalExportByName(n);
+              if(!e){ L('nohook '+n); return; }
+              try{ Interceptor.attach(e,{onEnter:function(a){ L('CALL '+n+' a0=0x'+a[0].toString(16)+' a1=0x'+a[1].toString(16)+' pc='+where(this.context.pc)+' bt='+bt2(this.context)); }}); L('hooked '+n); }catch(e){ L('EH '+n+' '+e); }
+            });
+            try{ Process.setExceptionHandler(function(d){ L('EXC type='+d.type+' pc='+where(d.context.pc)+' bt='+bt2(d.context)); return false; }); L('exc handler'); }catch(e){ L('EXCERR '+e); }
+            L('xt ready');
+          }
           if(MODE == 'wr'){
             console.log('wr mode arch='+Process.arch);
             var pp = E('pipe2') || E('pipe');
