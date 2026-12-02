@@ -3417,11 +3417,11 @@
               var buf=[];
               function F(){ if(!buf.length) return; try{ var f=new File(P,'a'); f.write(buf.join('\n')+'\n'); f.flush(); f.close(); }catch(e){} buf=[]; }
               setInterval(F,1500);
-              Interceptor.attach(B.add(0x4995d1),{onEnter:function(){ var c=this.context; n++; if(n>500000) return;
+              Interceptor.attach(B.add(0x4995d1),{onEnter:function(){ var c=this.context; n++; if(n>3000000) return;
                 var h=c.r0.toString(16), fv='?';
                 try{ fv='0x'+ptr(c.fp).readU32().toString(16); }catch(e){}
                 if(h!='c5e173c'){ buf.push('CHG i='+n+' r0=0x'+h+' fpv='+fv+' lr=0x'+c.lr.toString(16)); F(); return; }
-                if(n<=40 || n%1000==0){ buf.push('HB i='+n+' fpv='+fv); }
+                if(n<=40 || n%1000==0){ buf.push('HB i='+n+' sp=0x'+c.sp.toString(16)+' fpv='+fv); }
                 if(buf.length>=200) F(); }});
 
               Interceptor.attach(B.add(0x499715),{onEnter:function(){ L('EXIT r0=0x'+this.context.r0.toString(16)+' r7='+this.context.r7); }});
