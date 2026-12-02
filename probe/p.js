@@ -4,11 +4,13 @@
             function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
             function where(a){ try{ var m=Process.findModuleByAddress(a); return m?(m.name+'!0x'+a.sub(m.base).toString(16)):String(a); }catch(e){ return '?'+a; } }
             var n=0; L('=== pc3');
+            function M(t){ try{ var f=new File('/sdcard/pc3.log','a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            M('=== pc3');
             setInterval(function(){
               if(n++>400) return;
               Process.enumerateThreads().forEach(function(t){
                 if((t.name||'').indexOf('brawlstars')<0) return;
-                var c=t.context; L('S'+t.id+' pc='+where(c.pc)+' lr='+where(c.lr)+' sp='+c.sp+' r0='+c.r0);
+                var c=t.context; var z='S'+t.id+' pc='+where(c.pc)+' lr='+where(c.lr); L(z); M(z);
               });
             }, 6);
           }
