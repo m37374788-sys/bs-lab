@@ -469,7 +469,8 @@ jobs:
           for f in $($A shell 'ls -t /data/tombstones/tombstone_* 2>/dev/null | grep -v "\.pb$" | head -2' | tr -d '\r'); do $A pull "$f" ../out/ >/dev/null 2>&1; done
           $A shell 'dmesg | tail -30' > ../out/dmesg.txt || true
           $A pull /data/data/com.supercell.brawlstars/cache/sc_dump.bin ../out/ >/dev/null 2>&1 || true
-          $A pull /data/local/tmp/pfx/pf.bin ../out/ >/dev/null 2>&1 || true
+          $A shell 'su 0 cp /data/local/tmp/pfx/pf.bin /data/local/tmp/pf.bin; su 0 chmod 644 /data/local/tmp/pf.bin' >/dev/null 2>&1 || true
+          $A pull /data/local/tmp/pf.bin ../out/ >/dev/null 2>&1 || true
           $A pull /data/local/tmp/m_w.bin ../out/ >/dev/null 2>&1 || true
           $A pull /data/local/tmp/full.bin ../out/ >/dev/null 2>&1 || true
           $A pull /data/local/tmp/m_h.bin ../out/ >/dev/null 2>&1 || true

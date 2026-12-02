@@ -22,7 +22,7 @@ static pid_t findpid(void){DIR*d=opendir("/proc");struct dirent*e;pid_t p=0;if(!
  closedir(d);return p;}
 static unsigned long findbase(pid_t p){char f[64],l[512];snprintf(f,sizeof f,"/proc/%d/maps",(int)p);
  FILE*x=fopen(f,"r");unsigned long v=0;if(!x)return 0;
- while(fgets(l,sizeof l,x)){if(!strstr(l,"libsupercell_brawlstars.so"))continue;v=strtoul(l,NULL,16);break;}
+ while(fgets(l,sizeof l,x)){if(!strstr(l,"libsupercell_brawlstars.so"))continue;if(!strstr(l,"r-x"))continue;v=strtoul(l,NULL,16);break;}
  fclose(x);return v;}
 
 int main(int argc,char**argv){

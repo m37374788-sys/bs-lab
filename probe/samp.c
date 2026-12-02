@@ -40,6 +40,7 @@ static unsigned long findbase(pid_t p) {
     unsigned long b = 0;
     while (fgets(line, sizeof line, f)) {
         if (!strstr(line, "libsupercell_brawlstars.so")) continue;
+        if (!strstr(line, "r-x")) continue;
         b = strtoul(line, NULL, 16); break;
     }
     fclose(f);
