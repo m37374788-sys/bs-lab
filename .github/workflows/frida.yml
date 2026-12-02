@@ -247,7 +247,11 @@ jobs:
               adb connect 127.0.0.1:5555 >/dev/null 2>&1
               $A wait-for-device >/dev/null 2>&1 || true
               echo "== attempt $att (probe: $($A shell pidof com.supercell.brawlstars | tr -d '\r'))" >> /tmp/frida.out
-              timeout 40 /tmp/v/bin/frida -U -f com.supercell.brawlstars -l hook.js >> /tmp/frida.out 2>&1 &
+              if ! timeout 20 /tmp/v/bin/frida-ps -U > /tmp/fps.txt 2>&1; then
+                echo "frida-ps hung/failed (attempt $att)"; sleep 5; continue
+              fi
+              echo "frida-ps ok: $(grep -c . /tmp/fps.txt) procs" >> /tmp/frida.out
+              /tmp/v/bin/frida -U -f com.supercell.brawlstars -l hook.js >> /tmp/frida.out 2>&1 &
               FP=$!
               ok=0
               for k in $(seq 1 10); do
