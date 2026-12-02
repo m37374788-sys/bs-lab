@@ -3433,7 +3433,7 @@
                   onLeave:function(rv){ if(this.c>20000) return; L('RET i='+this.c+' v='+rv+' a0='+W(this.context.r0)); }
                 });
               }
-              if(MODE=='mm'){
+              if(MODE=='mm' || MODE=='dis'){
                 var mm=0, ck=Module.findGlobalExportByName('memcmp');
                 L('mm hook '+ck);
                 if(ck) Interceptor.attach(ck,{onEnter:function(a){
