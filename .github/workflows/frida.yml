@@ -127,8 +127,13 @@ jobs:
           $A shell 'nohup /data/local/tmp/fs >/data/local/tmp/fs.log 2>&1 &'
           sleep 6
           $A shell 'cat /data/local/tmp/fs.log; netstat -ltn 2>/dev/null | grep 27042' || true
-          printf "var MODE = '%s';\n" '${{ inputs.mode }}' > hook.js
-          cat ../probe/p.js >> hook.js
+          if [ '${{ inputs.mode }}' = 'tiny' ]; then
+            printf "var MODE = 'tiny';\n" > hook.js
+            cat ../probe/tiny.js >> hook.js
+          else
+            printf "var MODE = '%s';\n" '${{ inputs.mode }}' > hook.js
+            cat ../probe/p.js >> hook.js
+          fi
           $A push hook.js /data/local/tmp/hook.js >/dev/null
           if [ -s /tmp/plain.bin ]; then $A push /tmp/plain.bin /data/local/tmp/plain.bin >/dev/null; chmod 644 /tmp/plain.bin; fi
           $A logcat -c
