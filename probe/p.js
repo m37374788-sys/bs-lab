@@ -857,6 +857,7 @@
                 var nm=ts[i].name||'';
                 if(nm.indexOf('brawlstars')<0) continue;
                 var c=ts[i].context;
+                if(!c){ W('p t='+(Date.now()-t0)+' noctx'); continue; }
                 W('p t='+(Date.now()-t0)+' pc='+where(c.pc)+' lr='+where(c.lr)+' sp=0x'+c.sp.toString(16));
               }
             }, 3);
