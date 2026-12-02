@@ -262,6 +262,8 @@ jobs:
             adb connect 127.0.0.1:5555 >/dev/null 2>&1
             echo "adb.root prop: $($A shell getprop service.adb.root 2>&1 | tr -d '\r')" >> /tmp/frida.out
             $A shell 'ls -l /system/xbin/su /system/bin/su 2>&1' >> /tmp/frida.out
+            $A shell 'setprop debug.angle.defaultPlatform gles' >/dev/null 2>&1
+            echo "angle=$($A shell getprop debug.angle.defaultPlatform | tr -d '\r')" >> /tmp/frida.out
             $A shell 'mkdir -p /data/data/com.supercell.brawlstars/cache' || true
             if [ '${{ inputs.attach }}' = '1' ]; then
               for att in 1 2 3 4; do
