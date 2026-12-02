@@ -337,6 +337,14 @@ jobs:
             $A shell am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp >> /tmp/frida.out 2>&1
             for k in 5 10 15 30; do sleep $k; echo "pid[$k]=$($A shell pidof com.supercell.brawlstars | tr -d '\r')" >> /tmp/frida.out; done
             $A shell 'ls -l /data/local/tmp/pfx/' >> /tmp/frida.out 2>&1
+            adb root >> /tmp/frida.out 2>&1 || true
+            sleep 6
+            adb connect 127.0.0.1:5555 >/dev/null 2>&1 || true
+            $A wait-for-device >/dev/null 2>&1 || true
+            $A shell 'ls -lt /data/tombstones' >> /tmp/frida.out 2>&1
+            tn=$($A shell 'ls -t /data/tombstones | head -1' 2>/dev/null | tr -d '\r')
+            echo "tomb=$tn" >> /tmp/frida.out
+            if [ -n "$tn" ]; then $A pull /data/tombstones/$tn /tmp/tombstone.txt >/dev/null 2>&1 && cp /tmp/tombstone.txt ../out/tombstone.txt; fi
             set -e
           else
             /tmp/v/bin/frida -U -f com.supercell.brawlstars -l hook.js > /tmp/frida.out 2>&1 &
