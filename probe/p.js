@@ -3416,11 +3416,12 @@
               L('base '+B);
               var buf=[];
               function F(){ if(!buf.length) return; try{ var f=new File(P,'a'); f.write(buf.join('\n')+'\n'); f.flush(); f.close(); }catch(e){} buf=[]; }
+              setInterval(F,1500);
               Interceptor.attach(B.add(0x4995d1),{onEnter:function(){ var c=this.context; n++; if(n>500000) return;
                 var h=c.r0.toString(16), fv='?';
                 try{ fv='0x'+ptr(c.fp).readU32().toString(16); }catch(e){}
                 if(h!='c5e173c'){ buf.push('CHG i='+n+' r0=0x'+h+' fpv='+fv+' lr=0x'+c.lr.toString(16)); F(); return; }
-                if(n<=40 || n%5000==0){ buf.push('HB i='+n+' fpv='+fv); }
+                if(n<=40 || n%1000==0){ buf.push('HB i='+n+' fpv='+fv); }
                 if(buf.length>=200) F(); }});
 
               Interceptor.attach(B.add(0x499715),{onEnter:function(){ L('EXIT r0=0x'+this.context.r0.toString(16)+' r7='+this.context.r7); }});
@@ -3432,8 +3433,9 @@
                   onLeave:function(rv){ if(this.c>20000) return; L('RET i='+this.c+' v='+rv+' a0='+W(this.context.r0)); }
                 });
               }
+              var an=0;
               [[0x499637,'G636'],[0x4995d9,'BLE-TAKEN'],[0x499665,'DISP664'],[0x49969d,'ST69C'],[0x49968f,'ST68E'],[0x49964d,'G648'],[0x499705,'G704'],[0x4995ff,'UPPER'],[0x49967f,'POST-RT'],[0x49967c,'CALL'],[0x499619,'AT618'],[0x49964b,'B648']].forEach(function(q){
-                Interceptor.attach(B.add(q[0]),{onEnter:function(){ if(n++>4000) return; L(q[1]+' r0=0x'+this.context.r0.toString(16)+' r1=0x'+this.context.r1.toString(16)+' r2=0x'+this.context.r2.toString(16)+' lr=0x'+this.context.lr.toString(16)); }});
+                try{ Interceptor.attach(B.add(q[0]),{onEnter:function(){ if(an++>3000) return; L(q[1]+' r0=0x'+this.context.r0.toString(16)+' r1=0x'+this.context.r1.toString(16)+' r2=0x'+this.context.r2.toString(16)+' lr=0x'+this.context.lr.toString(16)); }}); }catch(e){ L('AE 0x'+q[0].toString(16)+' '+e); }
               });
             }
             var dl=Module.findExportByName(null,'android_dlopen_ext');
