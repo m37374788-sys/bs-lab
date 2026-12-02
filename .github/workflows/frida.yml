@@ -346,6 +346,28 @@ jobs:
             fi
             $A shell 'ls -l /data/local/tmp/full.bin' >> /tmp/frida.out 2>&1
             set -e
+          elif [ '${{ inputs.mode }}' = 'qm' ]; then
+            set +e
+            : > /tmp/frida.out
+            for u in 1 2 3 4; do
+              $A unroot >> /tmp/frida.out 2>&1
+              sleep 3
+              adb connect 127.0.0.1:5555 >/dev/null 2>&1
+              idnow=$($A shell id 2>&1 | tr -d '\r')
+              echo "id[$u]=$idnow" >> /tmp/frida.out
+              case "$idnow" in *uid=0*) sleep 4;; *) break;; esac
+            done
+            $A shell 'rm -rf /data/local/tmp/qm' >/dev/null 2>&1
+            $A push ../probe/qdump.sh /data/local/tmp/qdump.sh >/dev/null 2>&1 || true
+            $A shell 'chmod 755 /data/local/tmp/qdump.sh'
+            $A shell 'su 0 sh /data/local/tmp/qdump.sh' >> /tmp/frida.out 2>&1 &
+            QD=$!
+            $A logcat -c
+            $A shell am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp >> /tmp/frida.out 2>&1
+            sleep 15
+            $A shell 'ls -l /data/local/tmp/qm' >> /tmp/frida.out 2>&1
+            $A pull /data/local/tmp/qm ../out/qm >/dev/null 2>&1 || true
+            set -e
           elif [ '${{ inputs.mode }}' = 'nz' ]; then
             set +e
             : > /tmp/frida.out
