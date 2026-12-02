@@ -230,7 +230,7 @@ jobs:
             $A shell "nohup strace -f -tt -o /data/local/tmp/st2.txt -e trace=kill,tgkill,tkill,exit_group -p $Z >/data/local/tmp/st2.err 2>&1 &"
             sleep 2
             $A shell 'am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' > /tmp/frida.out 2>&1 &
-          elif [ '${{ inputs.mode }}' = 'ex' ] || [ '${{ inputs.mode }}' = 'dis' ] || [ '${{ inputs.mode }}' = 'pth' ]; then
+          elif [ '${{ inputs.mode }}' = 'ex' ] || [ '${{ inputs.mode }}' = 'dis' ] || [ '${{ inputs.mode }}' = 'pth' ] || [ '${{ inputs.mode }}' = 'stk' ]; then
             set +e
             $A unroot > /tmp/frida.out 2>&1
             sleep 3
