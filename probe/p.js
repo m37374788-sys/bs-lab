@@ -844,6 +844,41 @@
             });
             setInterval(function(){ tryHook(); }, 100);
           }
+          if(MODE == 'rt'){
+            var P='/data/data/com.supercell.brawlstars/cache/hook.log';
+            function L(t){ try{ var f=new File(P,'a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
+            function where(a){ try{ var m=Process.findModuleByAddress(a); return m?(m.name+'!0x'+a.sub(m.base).toString(16)):('0x'+a.toString(16)); }catch(e){ return '?'; } }
+            function bt(c){ try{ return Thread.backtrace(c, Backtracer.FUZZY).slice(0,8).map(where).join(' < '); }catch(e){ return 'nobt'; } }
+            L('=== rt');
+            var n=0, na=0, hooked=null;
+            setInterval(function(){ L('STAT head='+n+' calls='+na); }, 3000);
+            Interceptor.attach(B.add(0x4995d1),{onEnter:function(){
+              var c=this.context; n++;
+              try{
+                var r9=c.r9;
+                var p=ptr(r9).readByteArray(0x40);
+                var w0=ptr(r9).readPointer();
+                var t1=ptr(c.r7).sub(40).readPointer();
+                var t2=ptr(c.r7).sub(36).readPointer();
+                var d1=null, d2=null;
+                try{ d1=where(ptr(t1).readPointer()); }catch(e){ d1='E'; }
+                try{ d2=where(ptr(t2).readPointer()); }catch(e){ d2='E'; }
+                if(n<=20) L('RT n='+n+' r9=0x'+r9.toString(16)+' callee='+where(w0)+' A='+where(t1)+'/'+d1+' B='+where(t2)+'/'+d2);
+                if(n===3) L('MEM r9='+(p?Array.from(new Uint8Array(p)).map(function(b){return ('0'+b.toString(16)).slice(-2);}).join(''):'null')+' bt='+bt(c));
+                if(!hooked && w0 && w0.toInt32()!==0){
+                  hooked=w0;
+                  try{
+                    Interceptor.attach(ptr(w0),{
+                      onEnter:function(){ na++; if(na<=8) L('CALL callee a0=0x'+this.context.r0.toString(16)+' a1=0x'+this.context.r1.toString(16)+' callee='+where(ptr(w0))); },
+                      onLeave:function(r){ if(na<=8) L('RET 0x'+r.toInt32().toString(16)+' callee='+where(ptr(w0))+' bt='+bt(this.context)); }
+                    });
+                    L('hooked callee '+where(ptr(w0)));
+                  }catch(e){ L('HOOKERR '+e); }
+                }
+              }catch(e){ if(n<5) L('RTERR '+e); }
+            }});
+            L('rt ready');
+          }
           if(MODE == 'psm'){
             var P='/data/data/com.supercell.brawlstars/cache/hook.log';
             function where(a){ try{ var m=Process.findModuleByAddress(a); return m?(m.name+'!0x'+a.sub(m.base).toString(16)):('0x'+a.toString(16)); }catch(e){ return '?'; } }
