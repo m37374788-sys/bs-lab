@@ -241,14 +241,19 @@ jobs:
             sleep 3
             adb connect 127.0.0.1:5555 >/dev/null 2>&1
             $A shell 'mkdir -p /data/data/com.supercell.brawlstars/cache' || true
-            for att in 1 2 3 4 5; do
+            for att in 1 2 3 4 5 6 7 8; do
               $A shell 'rm -f /data/data/com.supercell.brawlstars/cache/hook.log' >/dev/null 2>&1 || true
-              /tmp/v/bin/frida -U -f com.supercell.brawlstars -l hook.js >> /tmp/frida.out 2>&1 &
+              adb kill-server >/dev/null 2>&1; adb start-server >/dev/null 2>&1
+              adb connect 127.0.0.1:5555 >/dev/null 2>&1
+              $A wait-for-device >/dev/null 2>&1 || true
+              echo "== attempt $att (probe: $($A shell pidof com.supercell.brawlstars | tr -d '\r'))" >> /tmp/frida.out
+              timeout 40 /tmp/v/bin/frida -U -f com.supercell.brawlstars -l hook.js >> /tmp/frida.out 2>&1 &
               FP=$!
               ok=0
-              for k in $(seq 1 8); do
+              for k in $(seq 1 10); do
                 sleep 2
                 if $A shell 'ls /data/data/com.supercell.brawlstars/cache/hook.log' 2>/dev/null | grep -q hook.log; then ok=1; break; fi
+                kill -0 $FP 2>/dev/null || break
               done
               if [ "$ok" = "1" ]; then echo "frida attach ok (attempt $att)"; break; fi
               echo "frida attach failed (attempt $att)"
