@@ -3414,7 +3414,10 @@
               Process.enumerateModules().forEach(function(x){ if(x.name.indexOf('supercell_brawlstars')>=0) B=x.base; });
               if(!B) return;
               L('base '+B);
-              Interceptor.attach(B.add(0x4995d1),{onEnter:function(){ if(n++>(MODE=='tr'?20000:500)) return; L('TOK r0=0x'+this.context.r0.toString(16)+' lr=0x'+this.context.lr.toString(16)); }});
+              Interceptor.attach(B.add(0x4995d1),{onEnter:function(){ if(n++>3000) return; var c=this.context, t='?', f='?';
+                try{ t='0x'+ptr(c.r9).readU32().toString(16); }catch(e){}
+                try{ f='0x'+ptr(c.fp).readU32().toString(16); }catch(e){}
+                L('TOK i='+n+' r0=0x'+c.r0.toString(16)+' r1=0x'+c.r1.toString(16)+' r9=0x'+c.r9.toString(16)+' tgt='+t+' fpv='+f+' lr=0x'+c.lr.toString(16)); }});
 
               Interceptor.attach(B.add(0x499715),{onEnter:function(){ L('EXIT r0=0x'+this.context.r0.toString(16)+' r7='+this.context.r7); }});
               if(MODE == 'tr'){
