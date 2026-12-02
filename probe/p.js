@@ -7,12 +7,12 @@
             function M(t){ try{ var f=new File('/sdcard/pc3.log','a'); f.write(t+"\n"); f.flush(); f.close(); }catch(e){} }
             M('=== pc3');
             setInterval(function(){
-              if(n++>400) return;
+              if(n++>12000) return;
               Process.enumerateThreads().forEach(function(t){
                 if((t.name||'').indexOf('brawlstars')<0) return;
                 var c=t.context; var z='S'+t.id+' pc='+where(c.pc)+' lr='+where(c.lr); L(z); M(z);
               });
-            }, 6);
+            }, 20);
           }
 
           try{ var _F=new File('/data/data/com.supercell.brawlstars/cache/hook.log','a'); _F.write('BOOT MODE='+MODE+'\n'); _F.flush(); _F.close(); }catch(e){}
