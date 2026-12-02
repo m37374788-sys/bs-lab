@@ -390,6 +390,28 @@ jobs:
             $A shell 'wc -l /data/local/tmp/samp.txt; head -2 /data/local/tmp/samp.txt; tail -1 /data/local/tmp/samp.txt' >> /tmp/frida.out 2>&1
             $A pull /data/local/tmp/samp.txt ../out/samp.txt >/dev/null 2>&1 || true
             set -e
+          elif [ '${{ inputs.mode }}' = 'pg' ]; then
+            set +e
+            : > /tmp/frida.out
+            for u in 1 2 3 4; do
+              $A unroot >> /tmp/frida.out 2>&1
+              sleep 3
+              adb connect 127.0.0.1:5555 >/dev/null 2>&1
+              idnow=$($A shell id 2>&1 | tr -d '\r')
+              echo "id[$u]=$idnow" >> /tmp/frida.out
+              case "$idnow" in *uid=0*) sleep 4;; *) break;; esac
+            done
+            $A shell 'rm -rf /data/local/tmp/pg; mkdir -p /data/local/tmp/pg; chmod 777 /data/local/tmp/pg' >/dev/null 2>&1
+            $A push ../probe/paged /data/local/tmp/paged >/dev/null 2>&1 || true
+            $A shell 'chmod 755 /data/local/tmp/paged'
+            $A shell 'su 0 /data/local/tmp/paged /data/local/tmp/pg' >> /tmp/frida.out 2>&1 &
+            PP=$!
+            $A logcat -c
+            $A shell am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp >> /tmp/frida.out 2>&1
+            sleep 14
+            $A shell 'ls /data/local/tmp/pg | wc -l' >> /tmp/frida.out 2>&1
+            $A pull /data/local/tmp/pg ../out/pg >/dev/null 2>&1 || true
+            set -e
           elif [ '${{ inputs.mode }}' = 'nz' ]; then
             set +e
             : > /tmp/frida.out
