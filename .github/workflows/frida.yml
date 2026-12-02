@@ -24,6 +24,9 @@ on:
       nosign:
         description: "1 = keep the original signature (stock test)"
         default: "0"
+      attach:
+        description: "1 = am start then attach (no frida spawn)"
+        default: "0"
       mode:
         description: "mem | java | none"
         default: "java"
@@ -246,6 +249,27 @@ jobs:
             sleep 3
             adb connect 127.0.0.1:5555 >/dev/null 2>&1
             $A shell 'mkdir -p /data/data/com.supercell.brawlstars/cache' || true
+            if [ '${{ inputs.attach }}' = '1' ]; then
+              for att in 1 2 3 4; do
+                $A shell 'rm -f /data/data/com.supercell.brawlstars/cache/hook.log' >/dev/null 2>&1 || true
+                echo "== ATTACH attempt $att" >> /tmp/frida.out
+                $A shell am force-stop com.supercell.brawlstars >/dev/null 2>&1 || true
+                sleep 2
+                $A shell 'am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' >> /tmp/frida.out 2>&1
+                sleep 4
+                /tmp/v/bin/frida -U -n com.supercell.brawlstars -l hook.js >> /tmp/frida.out 2>&1 &
+                FP=$!
+                ok=0
+                for k in $(seq 1 12); do
+                  sleep 2
+                  if $A shell 'ls /data/data/com.supercell.brawlstars/cache/hook.log' 2>/dev/null | grep -q hook.log; then ok=1; break; fi
+                  kill -0 $FP 2>/dev/null || break
+                done
+                if [ "$ok" = "1" ]; then echo "attach ok (attempt $att)" >> /tmp/frida.out; break; fi
+                echo "attach failed (attempt $att)" >> /tmp/frida.out
+                kill $FP 2>/dev/null || true
+              done
+            else
             for att in 1 2 3 4 5 6 7 8; do
               $A shell 'rm -f /data/data/com.supercell.brawlstars/cache/hook.log' >/dev/null 2>&1 || true
               adb kill-server >/dev/null 2>&1; adb start-server >/dev/null 2>&1
@@ -270,6 +294,7 @@ jobs:
               $A shell am force-stop com.supercell.brawlstars || true
               sleep 4
             done
+            fi
             if ! $A shell 'ls /data/data/com.supercell.brawlstars/cache/hook.log' 2>/dev/null | grep -q hook.log; then
               echo "== falling back to attach mode" >> /tmp/frida.out
               $A shell 'am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' >/dev/null 2>&1
