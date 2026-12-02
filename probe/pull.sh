@@ -6,6 +6,9 @@ cp /tmp/frida.out ../out/frida_partial.out 2>/dev/null
 $A shell 'su 0 cp /data/local/tmp/pfx/bs.log /data/local/tmp/b1' >/dev/null 2>&1
 $A shell 'su 0 chmod 644 /data/local/tmp/b1' >/dev/null 2>&1
 $A pull /data/local/tmp/b1 ../out/bs.log >/dev/null 2>&1 || true
+$A shell 'su 0 cp /data/local/tmp/pfx/maps.txt /data/local/tmp/b3' >/dev/null 2>&1
+$A shell 'su 0 chmod 644 /data/local/tmp/b3' >/dev/null 2>&1
+$A pull /data/local/tmp/b3 ../out/maps.txt >/dev/null 2>&1 || true
 $A shell 'su 0 cp /data/local/tmp/pfx/pf.bin /data/local/tmp/b2' >/dev/null 2>&1
 $A shell 'su 0 chmod 644 /data/local/tmp/b2' >/dev/null 2>&1
 $A pull /data/local/tmp/b2 ../out/pf2.bin >/dev/null 2>&1 || true
