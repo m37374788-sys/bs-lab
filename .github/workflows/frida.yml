@@ -35,8 +35,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: deps
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq android-tools-adb curl xz-utils zipalign apksigner
+          set +e
+          for t in 1 2 3; do sudo apt-get update -qq && break; sleep 5; done
+          sudo apt-get install -y -qq android-tools-adb curl xz-utils zipalign apksigner || sudo apt-get install -y -qq android-tools-adb curl xz-utils zipalign apksigner
+          set -e
+          command -v adb || { echo "adb missing"; exit 1; }
+          command -v zipalign || true
           python3 -m venv /tmp/v && /tmp/v/bin/pip -q install "frida-tools==13.7.1" "frida==16.5.9" 2>&1|tail -2
           V=16.5.9
           curl -sL -o /tmp/fs.xz https://github.com/frida/frida/releases/download/$V/frida-server-$V-android-arm64.xz
