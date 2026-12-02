@@ -434,7 +434,6 @@ jobs:
             MD=$!
             $A logcat -c
             $A shell am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp >> /tmp/frida.out 2>&1
-            for k in 1 2 3; do sleep 1; pp=$($A shell pidof com.supercell.brawlstars | tr -d '\r'); echo "map[$k] pid=$pp" >> /tmp/frida.out; if [ -n "$pp" ]; then $A shell "su 0 cat /proc/$pp/maps" 2>/dev/null | grep -aE "bsmod|libsupercell" >> /tmp/frida.out; fi; done
             for k in 5 10 15 30; do sleep $k; echo "pid[$k]=$($A shell pidof com.supercell.brawlstars | tr -d '\r')" >> /tmp/frida.out; done
             $A shell 'ls -l /data/local/tmp/pfx/' >> /tmp/frida.out 2>&1
             $A shell 'su 0 id' >> /tmp/frida.out 2>&1
