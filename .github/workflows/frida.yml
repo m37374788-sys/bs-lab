@@ -290,6 +290,9 @@ jobs:
           sleep ${{ inputs.extra }}
           $A exec-out screencap -p > /tmp/sE.png || true
           cp /tmp/sE.png ../out/ 2>/dev/null || true
+          $A shell 'ls -l /data/data/com.supercell.brawlstars/cache/.*bin /data/data/com.supercell.brawlstars/cache/*.bin 2>/dev/null' > ../out/alist.txt || true
+          for f in $($A shell 'ls /data/data/com.supercell.brawlstars/cache/[ab][0-9]*_*.bin /data/data/com.supercell.brawlstars/cache/tin.bin 2>/dev/null' | tr -d '\r'); do $A pull "$f" ../out/ >>../out/alist.txt 2>&1 || true; done
+          $A pull /data/local/tmp/tin.bin ../out/ >/dev/null 2>&1 || true
           $A shell am force-stop com.supercell.brawlstars || true
           $A shell 'ls -lt /data/anr' > ../out/anr_ls.txt 2>&1 || true
           for f in $($A shell 'ls -t /data/anr/anr_* 2>/dev/null | head -3' | tr -d '\r'); do $A pull "$f" ../out/ >/dev/null 2>&1; done
@@ -306,8 +309,6 @@ jobs:
           cp /tmp/ths.txt ../out/ 2>/dev/null || true
           $A shell 'cat /data/local/tmp/st.txt /data/local/tmp/st2.txt /data/local/tmp/st2.err' > ../out/st.txt 2>&1 || true
           for f in $($A shell 'ls /data/local/tmp/an_*.bin 2>/dev/null' | tr -d '\r'); do $A pull "$f" ../out/ >/dev/null 2>&1; done
-          $A shell 'ls -l /data/local/tmp/a[ab]*.bin /data/local/tmp/aa*.bin 2>/dev/null' > ../out/alist.txt || true
-          for f in $($A shell 'ls /data/local/tmp/a[ab]*.bin 2>/dev/null' | tr -d '\r'); do $A pull "$f" ../out/ 2>>../out/alist.txt || true; done
           $A shell 'logcat -b events -d | grep -i "am_proc_died\|am_crash\|am_kill" | tail -10' > ../out/events.txt || true
           $A exec-out screencap -p > ../out/final.png || true
           head -40 ../out/frida.out
