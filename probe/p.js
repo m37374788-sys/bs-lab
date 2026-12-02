@@ -3421,7 +3421,8 @@
                 var h=c.r0.toString(16), fv='?';
                 try{ fv='0x'+ptr(c.fp).readU32().toString(16); }catch(e){}
                 if(h!='c5e173c'){ buf.push('CHG i='+n+' r0=0x'+h+' fpv='+fv+' lr=0x'+c.lr.toString(16)); F(); return; }
-                if(MODE=='dis2' && (n<=40 || n%1000==0)){ buf.push('HB i='+n+' sp=0x'+c.sp.toString(16)+' fpv='+fv); }
+                if(snap[n]){ delete snap[n]; dumpit('SNP',c); return; }
+                if(MODE=='dis2' && (n<=40 || n%5000==0)){ buf.push('HB i='+n+' sp=0x'+c.sp.toString(16)+' fpv='+fv); }
                 if(buf.length>=200) F(); }});
 
               Interceptor.attach(B.add(0x499715),{onEnter:function(){ L('EXIT r0=0x'+this.context.r0.toString(16)+' r7='+this.context.r7); }});
@@ -3444,6 +3445,14 @@
                   L('MM sz='+sz+' ra=0x'+this.returnAddress.toString(16));
                   L('  A '+s1); L('  B '+s2);
                 }});
+              }
+              var snap={1000:1,20000:1,100000:1,300000:1};
+              function dumpit(tag,c){
+                var out=[tag+' n='+n+' r0=0x'+c.r0.toString(16)+' r1=0x'+c.r1.toString(16)+' r2=0x'+c.r2.toString(16)+' r3=0x'+c.r3.toString(16)+' r4=0x'+c.r4.toString(16)+' r5=0x'+c.r5.toString(16)+' r6=0x'+c.r6.toString(16)+' r7=0x'+c.r7.toString(16)+' r8=0x'+c.r8.toString(16)+' r9=0x'+c.r9.toString(16)+' sl=0x'+c.sl.toString(16)+' fp=0x'+c.fp.toString(16)+' ip=0x'+c.ip.toString(16)+' sp=0x'+c.sp.toString(16)+' lr=0x'+c.lr.toString(16)];
+                [['F7',c.r7,-0x60,0xa0],['F9',c.r9,-0x40,0x80],['SP',c.sp,0,0x40],['FP',c.fp,-0x20,0x40]].forEach(function(q){
+                  try{ out.push(q[0]+' '+hexdump(ptr(q[1]).add(q[2]),{length:q[3],header:false,ansi:false}).replace(/\s+/g,' ')); }catch(e){ out.push(q[0]+' ERR'); }
+                });
+                buf.push(out.join('\n')); F();
               }
               var an=0;
               [[0x499637,'G636'],[0x4995d9,'BLE-TAKEN'],[0x499665,'DISP664'],[0x49969d,'ST69C'],[0x49968f,'ST68E'],[0x49964d,'G648'],[0x499705,'G704'],[0x4995ff,'UPPER'],[0x49967f,'POST-RT'],[0x49967c,'CALL'],[0x499619,'AT618'],[0x49964b,'B648']].forEach(function(q){
