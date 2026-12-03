@@ -41,7 +41,8 @@ jobs:
             done
             [ "$ok" = 1 ] && break
             echo "boot attempt $try failed"
-            docker logs --tail 40 redroid 2>&1 | tail -20
+            docker inspect -f 'state={{.State.Status}} exit={{.State.ExitCode}} err={{.State.Error}} oom={{.State.OOMKilled}}' redroid
+            docker logs redroid 2>&1 | tail -25
           done
           [ "$ok" = 1 ] || exit 1
       - name: go
