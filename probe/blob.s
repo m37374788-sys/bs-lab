@@ -287,10 +287,6 @@ caveA:
     svc  #0
 3:  ldr  r0, [r1]
     ldr  r7, [r1, #4]
-    /* the whole register file must come back untouched: the site sits in a
-       state machine that keeps its state in r4-r9/sl/fp, and the site's
-       instruction after ours is not reached through lr (it is a blx r2).
-       So no rotation here, just r0/r7 (restored from buf2 above) and ip. */
     ldr  ip, litp2           /* blx r2 clobbered lr; take the entry lr back */
     ldr  lr, [ip, #52]       /* ...from the entry dump, not the live stack */
     ldr  ip, litp3
@@ -514,7 +510,6 @@ patch8:
 /* crash handler: log sig + pc + lr, then spin (debug builds only)
    uc_mcontext: arm_pc at uc+92, arm_lr at uc+56 (bionic arm ucontext) */
 .section .crst,"ax"
-.thumb
 .thumb_func
 rest:
     movs r7, #173
@@ -535,6 +530,16 @@ sigh:
     push {r0,r1,r2,r3,r4,r5,r6,lr}
     ldr  r6, pageslot
     add  r4, sp, #0x20       /* entry sp == frame (device: uc first) */
+    /* A fault in the game lib is Promon decrypting a page on demand; it must
+       go back to the app's own handler or the page stays ciphertext. Only
+       faults elsewhere (our own page, our module) are ours to diagnose. */
+    ldr  r3, [r4, #0xdc]     /* faulting pc */
+    ldr  r1, [r6, #0x3c0]   /* game lib base (lit slot) */
+    subs r3, r3, r1
+    cmp  r3, #0x800000
+    bhs.w 30f
+    b.w  chain
+30:
     movw r0, #0x5007
     mov  r1, r4
     ldr  r2, [sp, #0]
@@ -550,10 +555,6 @@ sigh:
     movw r0, #0x5010
     ldr  r1, [r4, #0x5c]
     ldr  r2, [r4, #0x60]
-    bl   rec3
-    movw r0, #0x5011
-    ldr  r1, [sp, #4]
-    ldr  r2, [sp, #8]
     bl   rec3
     subs r5, r4, #0x120      /* dump window: info area + mcontext */
     ldr  r4, [r6, #0x3d8]
@@ -672,7 +673,6 @@ qscan:
     movs r7, #173
     svc  #0
 
-.org 0x1c0   /* -> blob 0x840 (section-relative) */
 .thumb_func
 sigh2:
     push {r0,r1,r2,r3,r4,r5,r6,lr}
@@ -697,6 +697,29 @@ sigh2:
     movs r7, #173
     svc  #0
 
+chain:
+    /* hand the fault to the handler the app had installed for this signal,
+       with the frame on the stack and lr untouched by us: its own restorer
+       runs rt_sigreturn. A null old handler falls back to the local resume. */
+    ldr  r3, [sp, #0]        /* sig */
+    movs r1, #0
+    cmp  r3, #11
+    beq  32f
+    movs r1, #1
+    cmp  r3, #7
+    beq  32f
+    movs r1, #2
+32: ldr  r12, chp
+    ldr  r12, [r12, r1, lsl #2]
+    cmp  r12, #2
+    blo.w 30b               /* no old handler: diagnose locally */
+    ldr  r1, [sp, #4]        /* si */
+    ldr  r2, [sp, #8]        /* uc */
+    mov  r0, r3
+    mov  sp, r4
+    bx   r12
+
+.thumb
 .section .cy,"ax"
 .thumb
 .thumb_func

@@ -101,7 +101,7 @@ extern const u8 _binary_blob_bin_end[];
 #define TGTH 0x480
 #define KITH 0x4c0
 #define SIGH 0x500
-#define SIGH2 0x840
+#define SIGH2 0x814
 #define EXTH 0x540
 #define ABTH 0x580
 #define LG3 0x440

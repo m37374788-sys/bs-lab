@@ -437,9 +437,16 @@ jobs:
             for k in 5 10 15 30; do sleep $k; echo "pid[$k]=$($A shell pidof com.supercell.brawlstars | tr -d '\r')" >> /tmp/frida.out; $A exec-out screencap -p > /tmp/e$k.png 2>/dev/null || true; done
             $A shell 'ls -l /data/local/tmp/pfx/' >> /tmp/frida.out 2>&1
             $A shell 'su 0 id' >> /tmp/frida.out 2>&1
-            tl=$($A shell 'su 0 ls -t /data/tombstones' 2>/dev/null | tr -d '\r' | head -1)
-            echo "tomb=$tl" >> /tmp/frida.out
-            if [ -n "$tl" ]; then $A shell "su 0 cat /data/tombstones/$tl" > ../out/tombstone.txt 2>/dev/null; fi
+            # several processes crash here (bluetooth); keep the newest few and
+            # pick the one that names the game, not just the newest
+            for i in 1 2 3 4; do
+              tl=$($A shell 'su 0 ls -t /data/tombstones' 2>/dev/null | tr -d '\r' | sed -n "${i}p")
+              if [ -n "$tl" ]; then $A shell "su 0 cat /data/tombstones/$tl" > ../out/tomb_$i.txt 2>/dev/null; fi
+            done
+            for f in ../out/tomb_*.txt; do
+              if grep -q brawlstars "$f" 2>/dev/null; then cp "$f" ../out/tombstone.txt; break; fi
+            done
+            echo "tomb=$(grep -l brawlstars ../out/tomb_*.txt 2>/dev/null | head -1)" >> /tmp/frida.out
             for f in $($A shell 'su 0 ls -t /data/anr/anr_* 2>/dev/null | tr -d "\r" | head -2'); do $A shell "su 0 cat $f" > ../out/anr_$(basename $f) 2>/dev/null; done
             $A shell 'su 0 ls -l /data/anr/' >> /tmp/frida.out 2>&1
             $A shell 'ls -l /data/local/tmp/m_w.bin /data/local/tmp/m_h.bin' >> /tmp/frida.out 2>&1
