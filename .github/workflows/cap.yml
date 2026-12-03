@@ -1,0 +1,58 @@
+name: cap
+on:
+  workflow_dispatch:
+jobs:
+  cap:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq android-tools-adb curl
+      - name: binder
+        run: |
+          sudo modprobe binder_linux
+          sudo mkdir -p /dev/binderfs
+          sudo mount -t binder binder /dev/binderfs
+      - name: redroid
+        run: |
+          docker run -d --name redroid --privileged \
+            -v /dev/binderfs:/dev/binderfs \
+            -p 127.0.0.1:5555:5555 --memory 6g \
+            redroid/redroid:14.0.0-latest \
+            androidboot.redroid_gpu_mode=guest \
+            androidboot.redroid_width=1280 androidboot.redroid_height=720 \
+            androidboot.redroid_dpi=240 androidboot.use_memfd=true
+          for i in $(seq 1 50); do
+            sleep 3
+            [ "$(timeout 10 docker exec redroid getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break
+          done
+          [ "$(timeout 10 docker exec redroid getprop sys.boot_completed | tr -d '\r')" = "1" ] || { docker logs redroid | tail -20; exit 1; }
+      - name: probe
+        run: |
+          set +e
+          A="timeout 120 adb -s 127.0.0.1:5555"
+          timeout 20 adb connect 127.0.0.1:5555
+          timeout 30 adb -s 127.0.0.1:5555 wait-for-device
+          $A root; sleep 5
+          mkdir -p out
+          $A shell 'getprop' > out/props.txt 2>&1
+          $A shell 'ls -l /dev/snd /dev/video* 2>&1' > out/dev.txt 2>&1
+          $A shell 'dumpsys media.audio_flinger' > out/af.txt 2>&1
+          $A shell 'dumpsys audio' > out/audio.txt 2>&1
+          $A shell 'ls /vendor/etc/media_codecs* /system/etc/media_codecs* 2>&1' > out/codecfiles.txt 2>&1
+          $A shell 'cat /vendor/etc/media_codecs*.xml /system/etc/media_codecs*.xml 2>/dev/null | grep -oE "name=\"[^\"]+\"|type=\"[^\"]+\"" | sort -u' > out/codecs.txt 2>&1
+          $A shell 'dumpsys media.codec' > out/mc.txt 2>&1
+          $A shell 'dumpsys display | head -30' > out/display.txt 2>&1
+          $A shell 'screenrecord --time-limit 3 --size 1280x720 --bit-rate 4000000 /data/local/tmp/t.mp4; ls -l /data/local/tmp/t.mp4' > out/sr.txt 2>&1
+          $A pull /data/local/tmp/t.mp4 out/t.mp4
+          $A shell 'input keyevent 3; sleep 1; input motionevent DOWN 100 100; input motionevent UP 100 100; echo mt_rc=$?' > out/input.txt 2>&1
+          $A exec-out screencap -p > out/s1.png 2>/dev/null
+          $A shell 'ps -A | head -50' > out/ps.txt 2>&1
+          $A shell 'logcat -d -v threadtime | grep -iE "audio|codec|OMX|c2.android" | tail -60' > out/lc.txt 2>&1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cap
+          path: out/
