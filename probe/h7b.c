@@ -52,9 +52,10 @@ int main(void) {
 
     unsigned act[5];
     act[0] = (unsigned)(pg + 0x694) + 1;
-    act[1] = 0x04000004;
-    act[2] = (unsigned)(pg + 0x640) + 1;
-    act[3] = 0; act[4] = 0;
+    act[1] = 0;
+    act[2] = 0x08000004;
+    act[3] = 0x08000004;
+    act[4] = (unsigned)(pg + 0x640) + 1;
     printf("rt_sigaction(11) = %ld\n", raw_rt_sigaction(11, act));
     act[0] = (unsigned)(pg + 0x694) + 1;
     printf("faulting now\n");

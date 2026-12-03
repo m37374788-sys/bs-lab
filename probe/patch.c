@@ -372,10 +372,16 @@ static void install_handlers(void) {
     ss[2] = 12288;
     long rs = sys4(SYS_sigaltstack, (long)ss, 0, 0, 0);
     logrec(0xcccc0006, rs, (u32)ss[0]);
+    /* Two layouts at once: the ARM kernel wants {handler, mask[2], flags,
+       restorer}, qemu-user wants {handler, mask[1], flags, restorer}. So the
+       flags word goes into both slots 2 and 3. SA_RESTORER is left out
+       because under qemu slot 3 is the restorer: we always end with a raw
+       rt_sigreturn, so nothing ever jumps to a restorer. */
     act[0] = g_page + SIGHAND + 1;      /* handler */
-    act[1] = 0x0c000004;                /* SA_SIGINFO | SA_RESTORER | SA_ONSTACK */
-    act[2] = g_page + REST + 1;         /* restorer */
-    act[3] = 0; act[4] = 0;             /* mask */
+    act[1] = 0;                         /* mask (word 0) */
+    act[2] = 0x08000004;                /* flags: SA_SIGINFO | SA_ONSTACK */
+    act[3] = 0x08000004;                /* flags (kernel slot) */
+    act[4] = g_page + REST + 1;         /* restorer (kernel slot, unused) */
     long r1 = sys4(SYS_rt_sigaction, 11, (long)act, (long)g_old[0], 8);
     long r2 = sys4(SYS_rt_sigaction, 7, (long)act, (long)g_old[1], 8);
     long r3 = sys4(SYS_rt_sigaction, 4, (long)act, (long)g_old[2], 8);
@@ -394,8 +400,8 @@ static void install_handlers(void) {
         u32 open_ = 0;
         sys4(SYS_rt_sigaction, 5, open_, (long)o5, 8);
         sys4(SYS_rt_sigaction, 23, open_, (long)o23, 8);
-        logrec(0xcccc006f, o5[0], o5[1]);
-        logrec(0xcccc0070, o23[0], o23[1]);
+        logrec(0xcccc006f, o5[0], o5[3]);
+        logrec(0xcccc0070, o23[0], o23[3]);
         logrec(0xcccc0071, g_old[1][0], g_old[2][0]);
     }
 }
@@ -403,9 +409,10 @@ static void install_handlers(void) {
 static void st_flags(u32 flags) {
     u32 act[5];
     act[0] = g_page + SIGHAND + 1;
-    act[1] = flags;
-    act[2] = g_page + REST + 1;
-    act[3] = 0; act[4] = 0;
+    act[1] = 0;
+    act[2] = flags;
+    act[3] = flags;
+    act[4] = g_page + REST + 1;
     long r = sys4(SYS_rt_sigaction, 11, (long)act, 0, 8);
     logrec(0xcccc004f, flags, r);
 }

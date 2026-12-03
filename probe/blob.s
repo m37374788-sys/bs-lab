@@ -255,12 +255,13 @@ caveA:
     ldr  r2, [sl]
     bl   rec3
     ldr  ip, litp2
-    ldr  r4, [ip, #48]       /* entry sp */
+    ldr  r4, [ip, #28]       /* entry r7 (the redo needs it; rec3 clobbered the live r7) */
     ldr  r5, [ip, #0]        /* entry r0 */
     STAGE 10
     ldr  r1, [r5]            /* redo: ldr r1,[r0] */
     STAGE 11
-    ldr.w r0, [r7, #-36]     /* redo: f857 0c24 ldr.w r0,[r7,#-36] */
+    /* r4 still holds the entry r7 (loaded above, rec3 preserves r4) */
+    ldr.w r0, [r4, #-36]     /* redo: f857 0c24 ldr.w r0,[r7,#-36] with r7 */
     STAGE 12
     ldr  r0, [r0]            /* redo: ldr r0,[r0] */
     STAGE 13
@@ -286,12 +287,12 @@ caveA:
     svc  #0
 3:  ldr  r0, [r1]
     ldr  r7, [r1, #4]
-    movw r2, #0x563f
-    mov  lr, sl
-    mov  sl, r9
-    mov  r9, r8
-    movt r2, #0x605c
-    mov  r8, r6
+    /* the whole register file must come back untouched: the site sits in a
+       state machine that keeps its state in r4-r9/sl/fp, and the site's
+       instruction after ours is not reached through lr (it is a blx r2).
+       So no rotation here, just r0/r7 (restored from buf2 above) and ip. */
+    ldr  ip, litp2           /* blx r2 clobbered lr; take the entry lr back */
+    ldr  lr, [ip, #52]       /* ...from the entry dump, not the live stack */
     ldr  ip, litp3
     ldr  ip, [ip]
     bx   ip
@@ -579,66 +580,55 @@ sigh:
     ldr  r1, [r4]
     mov  r2, r4
     bl   rec3
-    ldr  r1, [r4]           /* bionic puts its sigmask magic at entry sp */
-    movw r3, #0xc35a
-    movt r3, #0x5ac3
-    cmp  r1, r3
-    bne  9f
-    ldr  r0, [r4, #0xdc]    /* known bionic mcontext: arm_pc */
-    cmp  r0, #0x1000
-    blo  9f
+    /* kernel arm sigframe (bionic and qemu agree): arm_pc at entry_sp+0xdc,
+       arm_cpsr right behind it. The sigmask magic is not checked any more. */
     add  r5, r4, #0xdc
-    ldr  r3, [r5, #4]       /* arm_cpsr must carry the T bit */
-    ands r3, r3, #0x10
-    beq  9f
-    b    4f
-9:  /* harness/qemu layout: pc at +0x5c, cpsr at +0x60 */
-    add  r1, r4, #0x5c
-    ldr  r3, [r1, #4]
-    ands r3, r3, #0x10
-    cmp  r3, #0x10
-    bne  qscan
-    ldr  r0, [r1]
+    ldr  r0, [r5]
     cmp  r0, #0x1000
     blo  qscan
-    b    4f
+    ldr  r3, [r5, #4]       /* arm_cpsr must say user mode + thumb */
+    ands r3, r3, #0x3f
+    cmp  r3, #0x30
+    bne  qscan
 qscan:
-    movs r2, #0            /* unknown layout: scan the window instead */
-    movs r8, #0            /* relaxed fallback slot (cave/game window preferred) */
+    /* qemu builds its own frame: arm_pc sits at no fixed offset. Scan the
+       frame for the first (pc, cpsr) pair: pc >= 0x1000 and the word behind
+       it a user-mode thumb cpsr (low 6 bits == 0x30). A pc inside our own
+       windows wins at once, anything else is only a fallback. */
+    movs r2, #8            /* word index: entry frame +0x20 .. +0x11c */
+    movs r8, #0            /* fallback slot */
+    mov  r5, r4
 1:  lsls r1, r2, #2
     add  r1, r5
     ldr  r0, [r1]
     mov  r12, r0
     bics r12, r12, #1
+    cmp  r12, #0x1000
+    blo  2f
+    ldr  r3, [r1, #4]
+    ands r3, r3, #0x3f
+    cmp  r3, #0x30
+    bne  2f
     mov  r3, r12
     subs r3, r3, r6
     cmp  r3, #0x1000
-    blo  3f
+    blo  4f
     ldr  r3, [r6, #0x3c0]
     subs r3, r12, r3
     movw r7, #0x9000
     movt r7, #0x0049
     subs r3, r3, r7
     cmp  r3, #0x1000
-    blo  3f
-    ldr  r3, [r1, #4]       /* outside our windows: only a fallback */
-    ands r3, r3, #0x10
-    cmp  r3, #0x10
-    bne  2f
+    blo  4f
     cmp  r8, #0
     bne  2f
     mov  r8, r1
 2:  adds r2, #1
-    cmp  r2, #0x100
+    cmp  r2, #0x48
     blt  1b
     cmp  r8, #0
     beq  6f
     mov  r1, r8
-    b    4f
-3:  ldr  r3, [r1, #4]       /* neighbour must look like a cpsr: T bit */
-    ands r3, r3, #0x10
-    cmp  r3, #0x10
-    bne  2b
 4:  mov  r5, r1
     movw r0, #0x500e
     ldr  r1, [r5]

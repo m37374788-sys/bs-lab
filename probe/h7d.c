@@ -40,9 +40,10 @@ int main(void) {
     printf("blob %u at %p\n", len, pg);
     unsigned act[5];
     act[0] = (unsigned)(pg + 0x694) + 1;
-    act[1] = 0x04000004;
-    act[2] = (unsigned)(pg + 0x640) + 1;
-    act[3] = 0; act[4] = 0;
+    act[1] = 0;
+    act[2] = 0x08000004;
+    act[3] = 0x08000004;
+    act[4] = (unsigned)(pg + 0x640) + 1;
     printf("rt_sigaction(11) = %ld\n", raw_rt_sigaction(11, act));
     unsigned char *p = pg + 0xe60;
     p[0] = 0x58; p[1] = 0xf8; p[2] = 0x00; p[3] = 0x00;  /* ldr.w r0,[r8,#0] */

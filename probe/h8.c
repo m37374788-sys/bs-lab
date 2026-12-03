@@ -40,7 +40,13 @@ __asm__(
     " sub  sp, sp, #16\n"
     " ldr  r3, =slotB\n"
     " str  r3, [sp, #4]\n"
+    " ldr  r3, =after_call\n"
+    " orr  r3, r3, #1\n"
+    " mov  sl, r3\n"
     " bl   callsite\n"
+    ".globl after_call\n"
+    ".thumb_func\n"
+    "after_call:\n"
     " add  sp, sp, #16\n"
     " pop  {pc}\n"
     ".balign 4\n"
@@ -69,7 +75,9 @@ static long raw_rt_sigaction(int sig, void *act) {
 }
 
 static int hfd = -1;
+static unsigned wantB;
 int main(void) {
+    setbuf(stdout, 0);
     hfd = open("/tmp/h8.log", O_WRONLY | O_CREAT | O_TRUNC, 0644);
     unsigned char *pg = mmap(0, 0x2000, PROT_READ | PROT_WRITE | PROT_EXEC,
                              MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -90,9 +98,10 @@ int main(void) {
 
     mprotect((void *)((unsigned)callsite & ~0xfffu), 0x1000,
              PROT_READ | PROT_WRITE | PROT_EXEC);
-    memcpy((void *)callsite, pg + 0x900, 8);
-    __builtin___clear_cache((char *)callsite, (char *)callsite + 8);
+    memcpy((void *)((unsigned)callsite & ~1u), pg + 0x900, 8);
+    __builtin___clear_cache((char *)((unsigned)callsite & ~1u), (char *)((unsigned)callsite & ~1u) + 8);
 
+    wantB = (unsigned)&structB;
     refptr = (unsigned)&slotA;
     *(unsigned *)((unsigned char *)big + 0xdc) = (unsigned)&slotB;
     *(unsigned *)((unsigned char *)big + 0xc24) = (unsigned)&structB;  /* poison */
@@ -102,25 +111,36 @@ int main(void) {
     {
         /* callee: store r1 into g_r1, return 0x77 */
         unsigned char *c = pg + 0x1800;
-        c[0] = 0x02; c[1] = 0x4b;   /* ldr r3,[pc,#8] */
-        c[2] = 0x19; c[3] = 0x60;   /* str r1,[r3]    */
-        c[4] = 0x58; c[5] = 0x60;   /* str r0,[r3,#4] */
-        c[6] = 0x77; c[7] = 0x20;   /* movs r0,#0x77  */
-        c[8] = 0x70; c[9] = 0x47;   /* bx lr          */
-        *(unsigned *)(c + 12) = (unsigned)&g_r1;
+        c[0] = 0x03; c[1] = 0x4b;   /* ldr r3,[pc,#12] */
+        c[2] = 0x19; c[3] = 0x60;   /* str r1,[r3]     */
+        c[4] = 0x04; c[5] = 0x4b;   /* ldr r3,[pc,#16] */
+        c[6] = 0x18; c[7] = 0x60;   /* str r0,[r3]     */
+        c[8] = 0x77; c[9] = 0x20;   /* movs r0,#0x77   */
+        c[10] = 0x70; c[11] = 0x47; /* bx lr           */
+        *(unsigned *)(c + 16) = (unsigned)&g_r1;
+        *(unsigned *)(c + 24) = (unsigned)&g_r0arg;
         calslotv = (unsigned)c + 1;
     }
 
     unsigned act[5];
     act[0] = (unsigned)(pg + 0x694) + 1;
-    act[1] = 0x04000004;
-    act[2] = (unsigned)(pg + 0x640) + 1;
-    act[3] = 0; act[4] = 0;
+    act[1] = 0;
+    act[2] = 0x08000004;
+    act[3] = 0x08000004;
+    act[4] = (unsigned)(pg + 0x640) + 1;
     printf("rt_sigaction(11) = %ld\n", raw_rt_sigaction(11, act));
+    printf("DBGVAL big=%p [big+dc]=%08x slotB=%08x [slotB]=%08x slotA=%08x [slotA]=%08x\n",
+           (void*)big, *(unsigned *)((unsigned char*)big+0xdc), slotB, *(unsigned*)slotB, slotA, *(unsigned*)slotA);
+    printf("DBGADR &structA=%p &structB=%p &slotA=%p &slotB=%p\n", (void*)&structA,(void*)&structB,(void*)&slotA,(void*)&slotB);
+    { unsigned char *q=(unsigned char*)callsite; printf("DBGHEX callsite=%p ", (void*)callsite);
+      for (int i=-4;i<12;i++) printf("%02x ", q[i]); printf("\n"); }
 
     site();
+    printf("DBGPOST &structB=%p &slotB=%p [big+dc]=%08x slotB=%08x\n",(void*)&structB,(void*)&slotB,*(unsigned *)((unsigned char*)big+0xdc),slotB);
     printf("r1=%08x want=%08x r0arg=%08x want=%08x r0=%08x stage=%u skip=%u\n",
            g_r1, (unsigned)slotA, g_r0arg, (unsigned)&structB, g_r0,
            *(unsigned *)(pg + 0xee0), *(unsigned *)(pg + 0xee4));
-    return !(g_r0 == 0x77 && g_r1 == (unsigned)slotA && g_r0arg == (unsigned)&structB);
+    printf("COND %d %d %d wantB=%08x\n", g_r0 == 0x77, g_r1 == (unsigned)slotA, g_r0arg == wantB, wantB);
+    fflush(stdout);
+    return !(g_r0 == 0x77 && g_r1 == (unsigned)slotA && g_r0arg == wantB);
 }
