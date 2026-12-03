@@ -20,6 +20,12 @@ on:
       audio:
         description: "1 = stream audio"
         default: "1"
+      abi:
+        description: "app abi to install"
+        default: "armeabi-v7a"
+      memfd:
+        description: "1 = androidboot.use_memfd"
+        default: "1"
 jobs:
   phone:
     runs-on: ubuntu-24.04-arm
@@ -45,7 +51,7 @@ jobs:
             redroid/redroid:14.0.0-latest \
             androidboot.redroid_gpu_mode=guest \
             androidboot.redroid_width=1280 androidboot.redroid_height=720 \
-            androidboot.redroid_dpi=240 androidboot.use_memfd=true
+            androidboot.redroid_dpi=240 androidboot.use_memfd=${{ inputs.memfd }}
           for i in $(seq 1 60); do
             sleep 3
             [ "$(timeout 10 docker exec redroid getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break
@@ -79,7 +85,8 @@ jobs:
           mkdir -p apk && cd apk
           stock="https://github.com/m37374788-sys/bs-lab/releases/download/v70888"
           curl -sfL --retry 3 -o mod.apk "${{ inputs.base_url }}"
-          for f in config.armeabi_v7a-70888.apk config.xhdpi-70888.apk config.en-70888.apk; do
+          if [ "${{ inputs.abi }}" = "arm64-v8a" ]; then SPLIT=config.arm64_v8a-70888.apk; else SPLIT=config.armeabi_v7a-70888.apk; fi
+          for f in $SPLIT config.xhdpi-70888.apk config.en-70888.apk; do
             curl -sfL --retry 3 -O "$stock/$f"
             if [ -x "$(command -v zipalign)" ]; then
               zipalign -f -p 4 "$f" "$f.al"
@@ -88,16 +95,16 @@ jobs:
             fi
           done
           A="timeout 600 adb -s 127.0.0.1:5555"
-          $A install-multiple --abi armeabi-v7a -r -g mod.apk config.*.apk 2>&1 | tail -2
+          $A install-multiple --abi ${{ inputs.abi }} -r -g mod.apk config.*.apk 2>&1 | tail -2
           if [ "${{ inputs.game }}" = "1" ]; then
-            mkdir -p out
+            OUT="$GITHUB_WORKSPACE/out"; mkdir -p "$OUT"
             $A shell 'am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' || true
             sleep 45
-            $A exec-out screencap -p > out/warm1.png || true
+            $A exec-out screencap -p > "$OUT/warm1.png" || true
             sleep 25
-            $A exec-out screencap -p > out/warm2.png || true
-            $A shell 'dumpsys dropbox --print data_app_anr' > out/anr_warm.txt 2>&1 || true
-            $A shell 'ps -A -o PID,PPID,%CPU,RSS,NAME | grep -i brawl' > out/game_ps.txt 2>&1 || true
+            $A exec-out screencap -p > "$OUT/warm2.png" || true
+            $A shell 'dumpsys dropbox --print data_app_anr' > "$OUT/anr_warm.txt" 2>&1 || true
+            $A shell 'ps -A -o PID,PPID,%CPU,RSS,NAME | grep -i brawl' > "$OUT/game_ps.txt" 2>&1 || true
             $A shell 'am force-stop com.supercell.brawlstars' || true
           fi
       - name: agent
