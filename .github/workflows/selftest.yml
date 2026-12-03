@@ -83,8 +83,8 @@ jobs:
           $A exec-out screencap -p > out/s3.png
           $A exec-out screencap -p > out/s4.png
           $A shell 'cat /data/local/tmp/agent.log' > out/agent.log
-          $A shell 'cp /data/local/tmp/client.h264 /data/local/tmp/c.h264 2>/dev/null; chmod 644 /data/local/tmp/c.h264 2>/dev/null; true'
-          $A pull /data/local/tmp/c.h264 out/client.h264 2>/dev/null || true
+          $A root >/dev/null 2>&1; sleep 3
+          $A pull /data/data/com.bsmod.rc/cache/client.h264 out/client.h264 2>/dev/null || true
           $A shell 'dumpsys activity activities | grep -E "mResumedActivity|topResumed"' > out/act.txt
           $A logcat -d -v threadtime > out/lc_full.txt
           $A logcat -d -v threadtime | grep -iE "bsmod|BSagent|BSagentRaw|MediaCodec|crash|Exception" > out/lc.txt
