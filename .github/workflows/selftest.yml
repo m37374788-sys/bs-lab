@@ -73,7 +73,8 @@ jobs:
           $A exec-out screencap -p > out/s4.png
           $A shell 'cat /data/local/tmp/agent.log' > out/agent.log
           $A shell 'dumpsys activity activities | grep -E "mResumedActivity|topResumed"' > out/act.txt
-          $A logcat -d -v threadtime | grep -iE "bsmod|BSagent|Agent|venc|aenc|MediaCodec|crash" > out/lc.txt
+          $A logcat -d -v threadtime > out/lc_full.txt
+          $A logcat -d -v threadtime | grep -iE "bsmod|BSagent|Agent|venc|aenc|MediaCodec|crash|Exception" > out/lc.txt
           $A logcat -d -b crash > out/crash.txt
           $A shell 'ps -A | grep -E "app_process|bsmod"' > out/ps.txt
           $A shell 'dumpsys SurfaceFlinger --list' > out/sf.txt
