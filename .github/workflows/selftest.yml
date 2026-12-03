@@ -75,12 +75,16 @@ jobs:
           $A shell 'am start -n com.bsmod.rc/.MirrorActivity --es host weak-elm.boxd.sh --ei port 42118 --ei br 2000000 --ez audio false' 2>&1 | tail -2
           sleep 12
           $A exec-out screencap -p > out/s1.png
-          $A shell 'input tap 640 360'
+          # tap the launcher app icon inside the mirrored area, then the search box
+          $A shell 'input tap 1131 174'
           sleep 6
           $A exec-out screencap -p > out/s2.png
-          $A shell 'input tap 640 200'
-          sleep 5
+          $A shell 'input tap 600 90'
+          sleep 4
           $A exec-out screencap -p > out/s3.png
+          $A shell 'input keyevent 4'
+          sleep 3
+          $A exec-out screencap -p > out/s3b.png
           $A exec-out screencap -p > out/s4.png
           $A push remote/sample.h264 /data/local/tmp/s.h264
           $A shell 'CLASSPATH=/data/local/tmp/bsagent.jar app_process / com.bsmod.remote.Agent dectest /data/local/tmp/s.h264' > out/dectest.txt 2>&1
