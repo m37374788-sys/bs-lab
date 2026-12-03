@@ -82,6 +82,10 @@ jobs:
           $A shell 'settings put global transition_animation_scale 0'
           $A shell 'settings put global animator_duration_scale 0'
           $A shell 'locksettings set-disabled true' || true
+          # the bluetooth service crash-loops on redroid and its crash_dump races ours
+          $A shell 'pm disable-user --user 0 com.android.bluetooth' || true
+          $A shell 'cmd bluetooth_manager disable' || true
+          $A shell 'kill -9 $(pidof com.android.bluetooth) 2>/dev/null' || true
           $A shell 'input keyevent 82' || true
           echo "root-ok"
       - name: game
