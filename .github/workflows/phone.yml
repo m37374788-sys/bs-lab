@@ -26,6 +26,9 @@ on:
       memfd:
         description: "1 = androidboot.use_memfd"
         default: "1"
+      resign:
+        description: "1 = re-sign the stock splits with the mod key"
+        default: "1"
 jobs:
   phone:
     runs-on: ubuntu-24.04-arm
@@ -88,7 +91,7 @@ jobs:
           if [ "${{ inputs.abi }}" = "arm64-v8a" ]; then SPLIT=config.arm64_v8a-70888.apk; else SPLIT=config.armeabi_v7a-70888.apk; fi
           for f in $SPLIT config.xhdpi-70888.apk config.en-70888.apk; do
             curl -sfL --retry 3 -O "$stock/$f"
-            if [ -x "$(command -v zipalign)" ]; then
+            if [ "${{ inputs.resign }}" = "1" ] && [ -x "$(command -v zipalign)" ]; then
               zipalign -f -p 4 "$f" "$f.al"
               apksigner sign --ks ../keys/mod.jks --ks-pass pass:modpass --key-pass pass:modpass \
                 --ks-key-alias mod --out "$f" "$f.al"
