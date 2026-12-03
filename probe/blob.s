@@ -30,6 +30,7 @@ caveA:
     str  lr, [r12, #52]
     str  r12, [r12, #56]
     STAGE 1
+    ldr  ip, litp2
     ldr  r3, litp2b
     movw r1, #0x0039
     movt r1, #0xaaaa
@@ -47,49 +48,49 @@ caveA:
     ldr  r1, litp
     ldr  r2, [r1, #0xef0]
     adds r2, #1
-    str  r2, [r1, #0x2dc]
+    str  r2, [r1, #0xef0]
     str  r2, [r3, #20]
     movw r1, #0x0031
     movt r1, #0xaaaa
     str  r1, [r3, #24]
-    ldr  r2, [r12, #0]
+    ldr  r2, [ip, #0]
     str  r2, [r3, #28]
-    ldr  r2, [r12, #4]
+    ldr  r2, [ip, #4]
     str  r2, [r3, #32]
     movw r1, #0x0032
     movt r1, #0xaaaa
     str  r1, [r3, #36]
-    ldr  r2, [r12, #28]
+    ldr  r2, [ip, #28]
     str  r2, [r3, #40]
-    ldr  r2, [r12, #48]
+    ldr  r2, [ip, #48]
     str  r2, [r3, #44]
     movw r1, #0x0033
     movt r1, #0xaaaa
     str  r1, [r3, #48]
-    ldr  r2, [r12, #52]
+    ldr  r2, [ip, #52]
     str  r2, [r3, #52]
-    ldr  r2, [r12, #16]
+    ldr  r2, [ip, #16]
     str  r2, [r3, #56]
     movw r1, #0x0034
     movt r1, #0xaaaa
     str  r1, [r3, #60]
-    ldr  r2, [r12, #20]
+    ldr  r2, [ip, #20]
     str  r2, [r3, #64]
-    ldr  r2, [r12, #24]
+    ldr  r2, [ip, #24]
     str  r2, [r3, #68]
     movw r1, #0x0035
     movt r1, #0xaaaa
     str  r1, [r3, #72]
-    ldr  r2, [r12, #32]
+    ldr  r2, [ip, #32]
     str  r2, [r3, #76]
-    ldr  r2, [r12, #36]
+    ldr  r2, [ip, #36]
     str  r2, [r3, #80]
     movw r1, #0x0036
     movt r1, #0xaaaa
     str  r1, [r3, #84]
-    ldr  r2, [r12, #40]
+    ldr  r2, [ip, #40]
     str  r2, [r3, #88]
-    ldr  r2, [r12, #44]
+    ldr  r2, [ip, #44]
     str  r2, [r3, #92]
     ldr  r1, litp
     ldr  r1, [r1, #0x3e0]
@@ -249,21 +250,21 @@ caveA:
     ldr  r2, [sl]
     bl   rec3
     ldr  ip, litp2
-    ldr  r4, [ip, #28]
-    ldr  r5, [ip, #0]
+    ldr  r4, [ip, #48]       /* entry sp */
+    ldr  r5, [ip, #0]        /* entry r0 */
     STAGE 10
-    ldr  r1, [r5]
+    ldr  r1, [r5]            /* redo: ldr r1,[r0] */
     STAGE 11
-    ldr.w r2, [sl]
+    ldr  r0, [r4, #4]        /* redo: ldr r0,[sp,#4] */
     STAGE 12
-    ldr.w r0, [r4, #-36]
+    ldr  r0, [r0]            /* redo: ldr r0,[r0] */
     STAGE 13
-    ldr  r0, [r0]
-    STAGE 14
     ldr  ip, litp2
+    ldr  r2, [ip, #8]        /* restore entry r2 for the blx */
     adds ip, #12
     ldmia.w ip, {r3-r11}
-    blx  r2
+    STAGE 14
+    blx  r2                  /* eaten by the hook; resume at 0x49967c */
 4:
     ldr  r1, litp2b
     movw r12, #0x003c
@@ -554,10 +555,10 @@ sigh:
     mov  r1, r4
     mov  r2, r6
     bl   rec3
-    cmp  r4, #0
-    bne  5f
-    movs r3, #1
-    str  r3, [r6, #0x3d8]
+    cmp  r4, #4
+    bge  5f
+    adds r4, #1
+    str  r4, [r6, #0x3d8]
     movs r4, #0
 7:  movw r0, #0x5200
     add  r0, r4
@@ -569,15 +570,25 @@ sigh:
     cmp  r4, #0x100
     blt  7b
     add  r4, sp, #0x20       /* rec3 clobbers r3/r4; rebuild */
-5:  ldr  r0, [r4, #0x5c]     /* pc */
-    ldr  r1, [r4, #0x60]     /* cpsr */
-    mov  r3, r1
-    ands r3, r3, #0x3f
-    cmp  r3, #0x30
+5:  movw r0, #0x500d      /* which kind of frame is this? */
+    ldr  r1, [r4]
+    mov  r2, r4
+    bl   rec3
+    ldr  r1, [r4]           /* bionic puts its sigmask magic at entry sp */
+    movw r3, #0xc35a
+    movt r3, #0x5ac3
+    cmp  r1, r3
     bne  9f
-    add  r5, r4, #0x5c
+    ldr  r0, [r4, #0xdc]    /* known bionic mcontext: arm_pc */
+    cmp  r0, #0x1000
+    blo  9f
+    add  r5, r4, #0xdc
+    ldr  r3, [r5, #4]       /* arm_cpsr must carry the T bit */
+    ands r3, r3, #0x10
+    beq  9f
     b    4f
-9:  movs r2, #0
+9:  movs r2, #0            /* unknown layout: scan the window instead */
+    movs r8, #0            /* relaxed fallback slot (cave/game window preferred) */
 1:  lsls r1, r2, #2
     add  r1, r5
     ldr  r0, [r1]
@@ -594,13 +605,23 @@ sigh:
     subs r3, r3, r7
     cmp  r3, #0x1000
     blo  3f
+    ldr  r3, [r1, #4]       /* outside our windows: only a fallback */
+    ands r3, r3, #0x10
+    cmp  r3, #0x10
+    bne  2f
+    cmp  r8, #0
+    bne  2f
+    mov  r8, r1
 2:  adds r2, #1
     cmp  r2, #0x100
     blt  1b
-    b    6f
-3:  ldr  r3, [r1, #4]
-    ands r3, r3, #0x3f
-    cmp  r3, #0x30
+    cmp  r8, #0
+    beq  6f
+    mov  r1, r8
+    b    4f
+3:  ldr  r3, [r1, #4]       /* neighbour must look like a cpsr: T bit */
+    ands r3, r3, #0x10
+    cmp  r3, #0x10
     bne  2b
 4:  mov  r5, r1
     movw r0, #0x500e
@@ -627,8 +648,8 @@ sigh:
     ldr  r0, [r5]
     cmp  r0, #0x1000
     blo  6f
+    bics r0, r0, #1
     mov  r1, r0
-    bics r1, r1, #1
     ldrh r1, [r1]
     lsrs r1, r1, #11
     cmp  r1, #0x1d
@@ -645,7 +666,7 @@ sigh:
     movs r7, #173
     svc  #0
 
-.org 0x180   /* -> blob 0x800 (section-relative) */
+.org 0x1a8   /* -> blob 0x828 (section-relative) */
 .thumb_func
 sigh2:
     push {r0,r1,r2,r3,r4,r5,r6,lr}
