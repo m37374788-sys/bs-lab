@@ -188,7 +188,7 @@ caveA:
     cmp  r3, r4
     beq  8f
     adds r5, #1
-    cmp  r5, #21
+    cmp  r5, #200
     bge  8f
     movw r0, #0xf60
     add  r0, r6
@@ -200,6 +200,11 @@ caveA:
     movw r1, #0xf30
     add  r0, r1
     stmia.w r0, {r3, r5}
+    movw r0, #0x003f
+    movt r0, #0xaaaa
+    ldr  r1, [r2, #-1]
+    mov  r2, r5
+    bl   rec3
 8:  STAGE 7
     ldr  r1, litp2
     movs r0, #0
@@ -255,7 +260,7 @@ caveA:
     STAGE 10
     ldr  r1, [r5]            /* redo: ldr r1,[r0] */
     STAGE 11
-    ldr  r0, [r4, #4]        /* redo: ldr r0,[sp,#4] */
+    ldr.w r0, [r7, #-36]     /* redo: f857 0c24 ldr.w r0,[r7,#-36] */
     STAGE 12
     ldr  r0, [r0]            /* redo: ldr r0,[r0] */
     STAGE 13
@@ -587,7 +592,18 @@ sigh:
     ands r3, r3, #0x10
     beq  9f
     b    4f
-9:  movs r2, #0            /* unknown layout: scan the window instead */
+9:  /* harness/qemu layout: pc at +0x5c, cpsr at +0x60 */
+    add  r1, r4, #0x5c
+    ldr  r3, [r1, #4]
+    ands r3, r3, #0x10
+    cmp  r3, #0x10
+    bne  qscan
+    ldr  r0, [r1]
+    cmp  r0, #0x1000
+    blo  qscan
+    b    4f
+qscan:
+    movs r2, #0            /* unknown layout: scan the window instead */
     movs r8, #0            /* relaxed fallback slot (cave/game window preferred) */
 1:  lsls r1, r2, #2
     add  r1, r5
@@ -666,7 +682,7 @@ sigh:
     movs r7, #173
     svc  #0
 
-.org 0x1a8   /* -> blob 0x828 (section-relative) */
+.org 0x1c0   /* -> blob 0x840 (section-relative) */
 .thumb_func
 sigh2:
     push {r0,r1,r2,r3,r4,r5,r6,lr}
@@ -678,6 +694,10 @@ sigh2:
     movw r0, #0x5a00
     ldr  r1, [r4, #0x5c]
     mov  r2, r5
+    bl   rec3
+    movw r0, #0x5a02
+    ldr  r1, [r4, #0xdc]
+    ldr  r2, [r4, #0xe0]
     bl   rec3
     movw r0, #0x5a01
     ldr  r1, [r4, #0x58]

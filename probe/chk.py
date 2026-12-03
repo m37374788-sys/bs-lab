@@ -8,7 +8,7 @@ defs = dict((k, int(v,16)) for k,v in re.findall(r'#define (\w+) (0x[0-9a-fA-F]+
 alias = {'CAVE_OFF':'caveA','CAVE_BASE_SLOT':'lit','LITP':'litp','LITP2':'litp2','LITP2B':'litp2b',
          'FD_SLOT':'fdslot','LOGB':'logb','LG3':'lg3','TGTH':'tgth','KITH':'kith','SIGH':'sgh',
          'EXTH':'exth','ABTH':'abth','PATCH8':'patch8','REST':'rest','CHS':'chs','CHP':'chp',
-         'SIGHAND':'sigh','DBGOPEN':'dbgopen','LITP3':'litp3','SITESLOT':'siteslot','STUB':'stub','ENTBUF':'entbuf'}
+         'SIGHAND':'sigh','SIGH2':'sigh2','DBGOPEN':'dbgopen','LITP3':'litp3','SITESLOT':'siteslot','STUB':'stub','ENTBUF':'entbuf'}
 bad = 0
 for k, sym in alias.items():
     if k not in defs: print('missing define', k); bad += 1; continue

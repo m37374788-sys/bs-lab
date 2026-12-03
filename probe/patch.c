@@ -18,7 +18,7 @@ typedef long s32;
 #define SYS_clock_gettime 263
 #define SYS_nanosleep 162
 #define SYS_getpid 20
-#define SYS_tgkill 240
+#define SYS_tgkill 268
 #define SYS_clone 120
 #define SYS_rt_sigaction 67
 
@@ -101,12 +101,12 @@ extern const u8 _binary_blob_bin_end[];
 #define TGTH 0x480
 #define KITH 0x4c0
 #define SIGH 0x500
-#define SIGH2 0x800
+#define SIGH2 0x840
 #define EXTH 0x540
 #define ABTH 0x580
 #define LG3 0x440
-#define DBGOPEN 0x880
-#define STUB 0x850
+#define DBGOPEN 0x930
+#define STUB 0x900
 #define CAVE_W0 0xc3c4f8dfu
 #define PATCH8 0x5c0
 #define REST 0x640
@@ -356,15 +356,20 @@ static u32 g_ts[2] = { 20u * 1000000u, 0 };
 static u32 g_old[4][5];
 static u8 tstack[32768];
 static u8 tstack2[16384];
-static u8 tstack3[16384];
+static u8 *tstack3;
 static u32 g_base;
 
 static void install_handlers(void) {
     u32 act[5];
     u32 ss[3];
-    ss[0] = (u32)tstack3 + sizeof tstack3;
+    long stk = sys6(SYS_mmap2, 0, 12288, 3, 0x22, -1, 0);
+    if (stk < 0 && stk > -4096) { logrec(0xcccc0003, stk, 0); return; }
+    tstack3 = (u8 *)stk;
+    /* top of the last page: 0x120-byte frames land in their own page, the
+       cave page (and STAGE/SKIP/SKIPN/HIT) is never touched */
+    ss[0] = (u32)tstack3 + 12288;
     ss[1] = 0;
-    ss[2] = sizeof tstack3;
+    ss[2] = 12288;
     long rs = sys4(SYS_sigaltstack, (long)ss, 0, 0, 0);
     logrec(0xcccc0006, rs, (u32)ss[0]);
     act[0] = g_page + SIGHAND + 1;      /* handler */
@@ -384,6 +389,15 @@ static void install_handlers(void) {
     logrec(0xcccc0007, r1, (u32)r2);
     logrec(0xcccc0008, (u32)r3, (u32)r4);
     logrec(0xcccc000c, g_old[0][0], g_old[0][1]);
+    {   /* who else owns these signals? (query only, we do not replace 5) */
+        u32 o5[5], o23[5];
+        u32 open_ = 0;
+        sys4(SYS_rt_sigaction, 5, open_, (long)o5, 8);
+        sys4(SYS_rt_sigaction, 23, open_, (long)o23, 8);
+        logrec(0xcccc006f, o5[0], o5[1]);
+        logrec(0xcccc0070, o23[0], o23[1]);
+        logrec(0xcccc0071, g_old[1][0], g_old[2][0]);
+    }
 }
 
 static void st_flags(u32 flags) {
@@ -437,7 +451,7 @@ static void do_patch(u32 base) {
     *(volatile u32 *)(g_page + LITP2) = g_page + ENTBUF;
     *(volatile u32 *)(g_page + LITP2B) = g_page + 0xe80;
     *(volatile u32 *)(g_page + LITP3) = g_page + SITESLOT;
-    *(volatile u32 *)(g_page + SITESLOT) = base + HOOK_OFF + 8; /* 0x49967c: the movw right after the eaten blx r2 */
+    *(volatile u32 *)(g_page + SITESLOT) = (base + HOOK_OFF + 0x1a) | 1; /* 0x49968e: str.w r0,[fp], after the blx r2 we performed */
     *(volatile u32 *)(g_page + ECOUNT) = 0;
     *(volatile u32 *)(g_page + GUARD) = 0;
     *(volatile u32 *)(g_page + SKIP) = 1;
@@ -453,6 +467,10 @@ static void do_patch(u32 base) {
             logrec(0xcccc0060 + i, *(volatile u32 *)(base + o), o);
         }
         logrec(0xcccc008f, 0, 0);
+        probe(0xcccc0072, base + 0x466c04);
+        probe(0xcccc0073, base + 0x46bb1d);
+        probe(0xcccc0074, base + HOOK_OFF - 0x10);
+        probe(0xcccc0075, base + 0x466c04 + 4);
     }
     sys3(SYS_mprotect, (base + HOOK_OFF) & ~0xfffu, 0x1000, 7);
     bmemcpy((void *)(g_page + STUB), _binary_blob_bin_start + STUB, 8);
