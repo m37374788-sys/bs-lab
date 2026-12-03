@@ -22,7 +22,9 @@ jobs:
           sudo mount -t binder binder /dev/binderfs
       - name: redroid
         run: |
-          for try in 1 2 3; do
+          for try in 1 2 3 4 5; do
+            sudo modprobe binder_linux 2>/dev/null; sudo mkdir -p /dev/binderfs
+            mountpoint -q /dev/binderfs || sudo mount -t binder binder /dev/binderfs
             docker rm -f redroid >/dev/null 2>&1
             docker run -d --name redroid --privileged \
               -v /dev/binderfs:/dev/binderfs \
@@ -39,7 +41,7 @@ jobs:
             done
             [ "$ok" = 1 ] && break
             echo "boot attempt $try failed"
-            docker logs --tail 20 redroid 2>&1 | tail -5
+            docker logs --tail 40 redroid 2>&1 | tail -20
           done
           [ "$ok" = 1 ] || exit 1
       - name: go
