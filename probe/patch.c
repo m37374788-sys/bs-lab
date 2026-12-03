@@ -17,6 +17,8 @@ typedef long s32;
 #define SYS_sched_yield 158
 #define SYS_clock_gettime 263
 #define SYS_nanosleep 162
+#define SYS_getpid 20
+#define SYS_tgkill 240
 #define SYS_clone 120
 #define SYS_rt_sigaction 67
 
@@ -78,7 +80,7 @@ extern const u8 _binary_blob_bin_end[];
 #define WANT_HANDLER 1
 #define WANT_HOOK 1
 #define WANT_CALL 0
-#define WANT_TEST 0
+#define WANT_TEST 1
 #define WCALL 0xf58
 #define CAVE_OFF 0x0
 #define CAVE_BASE_SLOT 0x3c0
@@ -99,6 +101,7 @@ extern const u8 _binary_blob_bin_end[];
 #define TGTH 0x480
 #define KITH 0x4c0
 #define SIGH 0x500
+#define SIGH2 0x800
 #define EXTH 0x540
 #define ABTH 0x580
 #define LG3 0x440
@@ -350,7 +353,7 @@ static volatile int g_hooked;
 static volatile int g_patching;
 static volatile int g_sampled;
 static u32 g_ts[2] = { 20u * 1000000u, 0 };
-static u32 g_old[3][5];
+static u32 g_old[4][5];
 static u8 tstack[32768];
 static u8 tstack2[16384];
 static u8 tstack3[16384];
@@ -371,13 +374,15 @@ static void install_handlers(void) {
     long r1 = sys4(SYS_rt_sigaction, 11, (long)act, (long)g_old[0], 8);
     long r2 = sys4(SYS_rt_sigaction, 7, (long)act, (long)g_old[1], 8);
     long r3 = sys4(SYS_rt_sigaction, 4, (long)act, (long)g_old[2], 8);
+    act[0] = g_page + SIGH2 + 1;
+    long r4 = sys4(SYS_rt_sigaction, 23, (long)act, (long)g_old[3], 8);
     *(volatile u32 *)(g_page + CHS) = g_old[0][0];
     *(volatile u32 *)(g_page + CHS + 4) = g_old[1][0];
     *(volatile u32 *)(g_page + CHS + 8) = g_old[2][0];
     *(volatile u32 *)(g_page + CHP) = g_page + CHS;
     *(volatile u32 *)(g_page + PAGESLOT) = g_page;
     logrec(0xcccc0007, r1, (u32)r2);
-    logrec(0xcccc0008, (u32)r3, act[0]);
+    logrec(0xcccc0008, (u32)r3, (u32)r4);
     logrec(0xcccc000c, g_old[0][0], g_old[0][1]);
 }
 
@@ -513,7 +518,9 @@ static void __attribute__((noreturn)) watcher(void *arg) {
             logrec(0xcccc000e, *(volatile u8 *)(g_base + SENTINEL_OFF), *(volatile u8 *)(g_base + SENT2_OFF));
             if (!tests && WANT_TEST) {
                 tests = 1;
-                if (sys5(SYS_clone, 0x00000f11, (long)(tstack2 + sizeof tstack2), 0, 0, 0) == 0) {
+                {
+                long tt = sys5(SYS_clone, 0x00000f11, (long)(tstack2 + sizeof tstack2), 0, 0, 0);
+                if (tt == 0) {
                     logrec(0xcccc0046, g_base, 0);
                     long v = ((long (*)(void *, void *))((u32)g_base + 0x499581))(0, 0);
                     logrec(0xcccc0049, (u32)v, 0);
@@ -524,6 +531,18 @@ static void __attribute__((noreturn)) watcher(void *arg) {
                     v = ((long (*)(void *, void *, u32))((u32)g_base + 0x466c04 + 1))((void *)0, (void *)0, 0);
                     logrec(0xcccc0059, (u32)v, 0);
                     for (;;) sys3(SYS_nanosleep, (long)g_ts, 0, 0);
+                } else {
+                    /* parent: sample the test thread's pc every 3 ms */
+                    long pid = sys4(SYS_getpid, 0, 0, 0, 0);
+                    logrec(0xcccc005a, (u32)tt, (u32)pid);
+                    for (int i = 0; i < 64; i++) {
+                        u32 ts2[2] = { 0, 3000000u };
+                        sys3(SYS_nanosleep, (long)ts2, 0, 0);
+                        long rr = sys4(SYS_tgkill, pid, tt, 23, 0);
+                        if (i == 0) logrec(0xcccc005b, (u32)rr, 0);
+                    }
+                    logrec(0xcccc005c, 0, 0);
+                }
                 }
             }
         }

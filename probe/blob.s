@@ -540,6 +540,14 @@ sigh:
     ldr  r1, [r6, #0xee0]
     mov  r2, r4
     bl   rec3
+    movw r0, #0x5010
+    ldr  r1, [r4, #0x5c]
+    ldr  r2, [r4, #0x60]
+    bl   rec3
+    movw r0, #0x5011
+    ldr  r1, [sp, #4]
+    ldr  r2, [sp, #8]
+    bl   rec3
     subs r5, r4, #0x120      /* dump window: info area + mcontext */
     ldr  r4, [r6, #0x3d8]
     movw r0, #0x500f
@@ -637,36 +645,26 @@ sigh:
     movs r7, #173
     svc  #0
 
-lookpc:
-    /* r3 = candidate ucontext base, r6 = cave page -> r2 = address of pc word (0 = nope) */
-    push {r0,r1,lr}
-    movs r2, #0
-    cmp  r3, #0
-    beq  9f
-    ldr  r0, [r3, #0x5c]
-    ldr  r1, [r3, #0x60]
-    mov  r2, r0
-    subs r2, r2, r6
-    cmp  r2, #0x1000
-    blo  4f
-    ands r2, r1, #0x1f      /* cpsr-mode bits == user? */
-    cmp  r2, #0x10
-    bne  2f
-    cmp  r0, #0x1000
-    blo  2f
-    movs r2, #0
-    adds r2, r3, #0x5c
-    b    9f
-2:  mov  r2, r1
-    subs r2, r2, r6
-    cmp  r2, #0x1000
-    blo  3f
-    movs r2, #0
-    b    9f
-3:  adds r2, r3, #0x60
-    b    9f
-4:  adds r2, r3, #0x5c
-9:  pop  {r0,r1,pc}
+.org 0x180   /* -> blob 0x800 (section-relative) */
+.thumb_func
+sigh2:
+    push {r0,r1,r2,r3,r4,r5,r6,lr}
+    movs r7, #224            /* gettid */
+    svc  #0
+    mov  r5, r0
+    ldr  r6, pageslot
+    add  r4, sp, #0x20
+    movw r0, #0x5a00
+    ldr  r1, [r4, #0x5c]
+    mov  r2, r5
+    bl   rec3
+    movw r0, #0x5a01
+    ldr  r1, [r4, #0x58]
+    ldr  r2, [r4, #0x54]
+    bl   rec3
+    pop  {r0,r1,r2,r3,r4,r5,r6,lr}
+    movs r7, #173
+    svc  #0
 
 .section .cy,"ax"
 .thumb
