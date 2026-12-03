@@ -42,7 +42,10 @@ jobs:
             [ "$ok" = 1 ] && break
             echo "boot attempt $try failed"
             docker inspect -f 'state={{.State.Status}} exit={{.State.ExitCode}} err={{.State.Error}} oom={{.State.OOMKilled}}' redroid
+            mountpoint -q /dev/binderfs && echo binderfs ok || echo binderfs missing
+            ls /dev/binderfs | head -5
             docker logs redroid 2>&1 | tail -25
+            sudo dmesg 2>/dev/null | tail -8
           done
           [ "$ok" = 1 ] || exit 1
       - name: go
