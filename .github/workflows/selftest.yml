@@ -82,9 +82,11 @@ jobs:
           $A shell 'input tap 600 90'
           sleep 4
           $A exec-out screencap -p > out/s3.png
-          $A shell 'input keyevent 4'
-          sleep 3
+          $A shell 'input tap --display 2 640 400'
+          sleep 4
           $A exec-out screencap -p > out/s3b.png
+          $A shell 'dumpsys window displays | grep -iE "mCurrentFocus|mFocusedWindow|Display: mDisplayId" | head -12' > out/focus.txt
+          $A shell 'dumpsys input | grep -iE "displayId|FocusedWindow|focus" | head -12' > out/focus2.txt
           $A exec-out screencap -p > out/s4.png
           $A push remote/sample.h264 /data/local/tmp/s.h264
           $A shell 'CLASSPATH=/data/local/tmp/bsagent.jar app_process / com.bsmod.remote.Agent dectest /data/local/tmp/s.h264' > out/dectest.txt 2>&1
