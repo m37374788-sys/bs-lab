@@ -223,3 +223,25 @@ frida.yml — заведи .github/workflows/tmp-<тема>.yml по шабло�
 6. формулирую вывод сигнатурой (pid, pc, base, что именно умерло), а не
    "работает/не работает";
 7. чищу /tmp/opencode/out.
+
+13. СЕССИЯ ДЛЯ ИГРЫ (phone.yml) И КЛИЕНТ
+
+frida.yml — это лабораторный шпион. Для «поиграть руками» есть phone.yml
+и APK-клиент (remote/, сборка remote/build.sh, готовые APK раздаются с dl).
+
+    boxd machine proxy list                  # публичные порты слотов
+    gh workflow run phone.yml -f slot=1 -f minutes=60 -f game=1
+    gh run view <id>                         # адрес в блоке «Телефон готов»
+
+- slot 1 -> weak-elm.boxd.sh:42118 (VM 16000), slot 2 -> :56164 (VM 16001).
+- Внутри job: агент (app_process, uid shell) на localabstract:bsagent,
+  `adb forward tcp:5000`, затем `ssh -R 0.0.0.0:<vmport>:127.0.0.1:5000`
+  на tunnel@weak-elm.boxd.sh:56115 (ключ в секрете SSH_KEY, sshd на VM
+  слушает 2222 -> публично 56115, user tunnel, GatewayPorts).
+- Порядок важен: `adb unroot` ДО старта игры, иначе Promon убивает её;
+  агент стартует уже после unroot.
+- Клиент: /home/boxd/srv/bsremote-{armeabi-v7a,arm64-v8a}.apk, подпись
+  mod.jks. Подключение можно проверить без телефона:
+  `am start -n com.bsmod.rc/.MirrorActivity --es host … --ei port …`.
+- selftest.yml — сквозная проверка (агент + приложение внутри redroid).
+- Сессия кончается вместе с job; публичный порт без пароля.
