@@ -100,13 +100,13 @@ jobs:
             adb connect 127.0.0.1:5555 >/dev/null 2>&1
             case "$($A shell id 2>/dev/null | tr -d '\r')" in *uid=0*) sleep 2;; *) break;; esac
           done
+          if [ "${{ inputs.game }}" = "1" ]; then COMP=com.supercell.brawlstars/com.supercell.brawlstars.GameApp; else COMP=com.android.launcher3/.uioverrides.QuickstepLauncher; fi
           $A push remote/agent/agent.jar /data/local/tmp/bsagent.jar >/dev/null
           $A shell 'chmod 644 /data/local/tmp/bsagent.jar'
-          $A shell 'nohup env CLASSPATH=/data/local/tmp/bsagent.jar app_process / com.bsmod.remote.Agent bsagent ${{ inputs.bitrate }} ${{ inputs.audio }} >/data/local/tmp/agent.log 2>&1 &'
+          $A shell 'nohup env CLASSPATH=/data/local/tmp/bsagent.jar app_process / com.bsmod.remote.Agent bsagent ${{ inputs.bitrate }} ${{ inputs.audio }} '"$COMP"' 1 62 >/data/local/tmp/agent.log 2>&1 &'
           sleep 2
           $A shell 'ps -A | grep -c app_process; cat /data/local/tmp/agent.log'
           $A forward tcp:5000 localabstract:bsagent
-          $A shell 'am force-stop com.supercell.brawlstars' || true
       - name: tunnel
         run: |
           set -e
@@ -129,15 +129,13 @@ jobs:
       - name: start game and keep alive
         run: |
           A="timeout 400 adb -s 127.0.0.1:5555"
-          if [ "${{ inputs.game }}" = "1" ]; then
-            $A shell 'am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' || true
-          fi
+          if [ "${{ inputs.game }}" = "1" ]; then COMP=com.supercell.brawlstars/com.supercell.brawlstars.GameApp; else COMP=com.android.launcher3/.uioverrides.QuickstepLauncher; fi
           END=$(( $(date +%s) + ${{ inputs.minutes }} * 60 ))
           while [ "$(date +%s)" -lt "$END" ]; do
             sleep 30
             if ! $A shell 'pidof app_process' >/dev/null 2>&1; then
               echo "agent died, restarting"
-              $A shell 'nohup env CLASSPATH=/data/local/tmp/bsagent.jar app_process / com.bsmod.remote.Agent bsagent ${{ inputs.bitrate }} ${{ inputs.audio }} >>/data/local/tmp/agent.log 2>&1 &' || true
+              $A shell 'nohup env CLASSPATH=/data/local/tmp/bsagent.jar app_process / com.bsmod.remote.Agent bsagent ${{ inputs.bitrate }} ${{ inputs.audio }} '"$COMP"' 1 62 >>/data/local/tmp/agent.log 2>&1 &' || true
               $A forward tcp:5000 localabstract:bsagent || true
             fi
           done
