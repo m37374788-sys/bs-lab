@@ -1,0 +1,225 @@
+ИНСТРУКЦИЯ ДЛЯ ИИ-АГЕНТА: КАК УПРАВЛЯТЬ ТЕЛЕФОНОМ НА ГИТХАБЕ
+================================================================
+
+0. ЧТО ЭТО
+
+"Телефон" — это не физическое устройство и не что-то постоянное.
+Это Android 14 (redroid, ARM64) в контейнере на GitHub-hosted раннере
+ubuntu-24.04-arm, поднятый воркфлоу .github/workflows/frida.yml
+(name: frida-probe) в репозитории:
+
+    m37374788-sys/bs-lab   (public)
+
+Каждый запуск = НОВЫЙ чистый телефон. Диск, установленные APK, логи и
+настройки исчезают вместе с раннером. Ничего не persists между прогонами,
+поэтому все входные файлы подаются по URL, а всё полезное выгребается в
+артефакт в том же прогоне.
+
+Доступ к телефону — только изнутри job: adb по 127.0.0.1:5555.
+Снаружи к нему подключиться нельзя, только через workflow_dispatch.
+
+Экран 1280x720, dpi 240, GPU отсутствует (redroid_gpu_mode=guest) —
+рендер медленный, ранние скриншоты часто чёрные, это норма.
+
+1. ПРАВА И КЛИЕНТ
+
+Все команды — из каталога репозитория, gh уже авторизован на этой машине.
+
+    cd /home/boxd/bs-lab
+    gh auth status
+    gh run list --limit 5
+
+2. БЫСТРЫЙ СТАРТ (полный цикл)
+
+    # 1) положить входной APK на раздачу (см. п. 9), получить URL
+    # 2) запустить прогон
+    gh workflow run frida.yml -f mode=nz -f settle=90 -f attach=1 \
+        -f base_url=https://dl.weak-elm.boxd.sh/mod.apk
+
+    # 3) узнать id прогона (появляется через 3-5 с)
+    sleep 5
+    RID=$(gh run list --limit 1 --json databaseId -q '.[0].databaseId')
+    echo $RID
+
+    # 4) ждать (5-10 мин); watch печатает шаги
+    gh run watch $RID --exit-status
+
+    # 5) артефакты появляются НЕ сразу после finalize: подожди ~25 с
+    sleep 25
+    mkdir -p /tmp/opencode/out/$RID
+    gh run download $RID -D /tmp/opencode/out/$RID
+
+Артефакт называется "probe" и содержит каталог out/.
+
+3. ВХОДНЫЕ ПАРАМЕТРЫ frida.yml
+
+    base_url    URL модового/тестового APK (обязателен по смыслу)
+    split_url   опциональный URL пропатченного config.armeabi_v7a split
+    plain_url   опционально: файл, который пушится в /data/local/tmp/plain.bin
+                (дефолт https://dl.weak-elm.boxd.sh/plain.bin)
+    mode        что делать (см. п. 4)
+    settle      секунд после am start до сбора
+    extra       доп. секунды перед сбором
+    attach      1 = запустить приложение, потом аттачиться (без frida spawn)
+    nosign      1 = не переподписывать стоковые сплиты (тест стоковой подписи)
+    memhooks    1 = хукнуть ещё и mem* (для p.js)
+
+Параметры передаются только через -f. Значения по умолчанию заданы в
+воркфлоу, переопределяй их осознанно.
+
+4. РЕЖИМЫ (mode)
+
+    java            (дефолт) frida spawn + probe/p.js, MODE=java
+    nz              основной рабочий: root-дамперы, скриншоты, tombstone,
+                    anr, dmesg, bs.log/maps.txt/pf.bin через pull.sh
+    al              только am start + опрос pid/ps по времени
+    st              strace вокруг am start (kill/tgkill/exit/execve)
+    st2             strace -f на zygote, затем am start
+    uo              unroot, затем старт + опрос потоков/am_proc_died 200x15 с
+    env / env2      снимок пропертей, su, попытка спрятать su (env2)
+    dk / dk2 / dk3  дамп libdump/blk_*/app_* через su-скрипты
+    dp              dump4.sh
+    dg / pm / pi    dgs.sh / pms.sh / pmi.sh
+    dm              дамп 1216 страниц libsupercell_brawlstars по /proc/pid/mem
+    qm / sm / pg    qdump.sh / samp / paged (сэмплеры и page-дампер)
+    tiny            frida + probe/tiny.js (проверка, что агент жив)
+    ex dis pth stk pc3 tr mm xt psm rt
+                    frida-блок с MODE=<режим>, скрипт probe/p.js
+    любой другой    просто frida spawn с p.js
+
+5. ЧТО ПРИХОДИТ В АРТЕФАКТЕ
+
+pull.sh всегда собирает в out/: logcat.txt, crash.txt, tombstones, anr,
+dmesg.txt, early/поздние скриншоты, frida.out, ps*.txt, events.txt, а также
+всё, что успели дамперы: pf.bin, maps.txt, bs.log, m_w.bin, m_h.bin,
+full.bin, hook.log, st.txt.
+
+Скриншоты: early5/10/15/30.png, s20/s40/s60/sE.png, final.png.
+Смотреть их обязательно: успех/падение по ним видно без логов.
+
+6. УПРАВЛЕНИЕ ЭКРАНОМ
+
+Внутри job это обычный adb (в wфрейме A="timeout 400 adb -s 127.0.0.1:5555").
+Если нужны свои действия — правь шаг run или делай свой воркфлоу (п. 11).
+
+    $A shell input tap 640 360
+    $A shell input swipe 640 600 640 200 300
+    $A shell input text "hello%sworld"       # пробел = %s
+    $A shell input keyevent 4                # BACK, 3 = HOME
+    $A exec-out screencap -p > /tmp/s.png
+    $A shell uiautomator dump /sdcard/u.xml && $A pull /sdcard/u.xml .
+    $A shell dumpsys window | grep mCurrentFocus
+
+Координаты — в пикселях экрана 1280x720.
+
+7. РАЗБОР ПАДЕНИЙ
+
+    $A shell 'logcat -b crash -d | tail -50'
+    $A shell 'su 0 cat /data/tombstones/tombstone_XX'
+    $A shell 'su 0 cat /data/anr/anr_*'
+    $A shell 'logcat -d -v threadtime | grep -iE "promon|tlb|signal|SIG"'
+    $A shell 'dmesg | tail -30'
+
+Сигнатуры ищи по pid, pc/lr, имени библиотеки и base-адресу, а не по
+"запустилось или нет": приложение умирает по-разному, и это разные диагнозы.
+
+8. ГРАБЛИ (проверено, не наступай)
+
+- adb root ломает старт: Promon детектит root-овый adbd и роняет
+  JNI_OnLoad с report 0x16. Поэтому в харнессе перед am start всегда идёт
+  adb unroot, а root включается уже после старта/для дампов. Если делаешь
+  свой шаг — сохраняй этот порядок.
+- redroid поднимается до 150 с. Не начинай adb раньше, чем
+  sys.boot_completed=1.
+- frida-attach нестабилен: харнесс делает до 20 попыток и откатывается на
+  attach-режим. Не считай одну неудачу провалом.
+- timeout 400 на каждый adb — иначе job висит до 40-минутного лимита.
+- rc=124 у любого шага = зависание, не успех.
+- Раннер 4 vCPU / 16 ГБ; контейнеру дают 6 ГБ. Больше памяти не проси.
+- Лимит job 40 минут, типичный прогон 5-10 минут. Не растягивай settle без
+  нужды.
+- Параллельные прогоны конкурируют за раннеры: запускай по одному.
+- Артефакт скачивается только целиком и только после sleep ~25. По одному
+  файлу не тянуть.
+- На этой VM /tmp — tmpfs 3.9 ГБ. Чисти /tmp/opencode/out/* и большие APK.
+
+9. РАЗДАЧА ВХОДНЫХ ФАЙЛОВ
+
+Прокси dl указывает на порт 8001 этой VM:
+
+    boxd machine proxy list
+    cp mod.apk /home/boxd/srv/
+    # -> https://dl.weak-elm.boxd.sh/mod.apk
+
+В git большие APK не кладём (только keys/, probe/, воркфлоу, NOTES.md).
+
+Переподпись — только ключом репозитория:
+
+    zipalign -f -p 4 in.apk out.apk
+    apksigner sign --ks keys/mod.jks --ks-pass pass:modpass \
+        --key-pass pass:modpass --ks-key-alias mod --out in.apk out.apk
+
+10. ЧТО НЕЛЬЗЯ
+
+- Пушить force/переписывать историю main: по коммитам сравниваются
+  прогоны.
+- Коммитить APK, .so, дампы.
+- Менять keys/mod.jks: подпись не совпадёт со сплитами.
+- Оставлять adb root включённым перед стартом игры.
+- Править probe/pull.sh под текущую задачу: он общий для всех режимов,
+  добавляй свои сборы отдельным шагом.
+
+11. СВОЙ ОДНОРАЗОВЫЙ ВОРКФЛОУ
+
+Для нестандартных действий (свой сценарий тапов, свой дампер) не ломай
+frida.yml — заведи .github/workflows/tmp-<тема>.yml по шаблону:
+
+    name: tmp
+    on: { workflow_dispatch: {} }
+    jobs:
+      t:
+        runs-on: ubuntu-24.04-arm
+        timeout-minutes: 40
+        steps:
+          - uses: actions/checkout@v4
+          - run: sudo apt-get update -qq && sudo apt-get install -y -qq android-tools-adb
+          - run: |
+              sudo modprobe binder_linux
+              sudo mkdir -p /dev/binderfs
+              sudo mount -t binder binder /dev/binderfs
+          - run: |
+              docker run -d --name redroid --privileged \
+                -v /dev/binderfs:/dev/binderfs -p 127.0.0.1:5555:5555 --memory 6g \
+                redroid/redroid:14.0.0-latest \
+                androidboot.redroid_gpu_mode=guest \
+                androidboot.redroid_width=1280 androidboot.redroid_height=720 \
+                androidboot.redroid_dpi=240 androidboot.use_memfd=true
+              for i in $(seq 1 50); do sleep 3; \
+                [ "$(docker exec redroid getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; done
+          - run: |
+              A="timeout 400 adb -s 127.0.0.1:5555"
+              adb connect 127.0.0.1:5555; $A wait-for-device; $A root; sleep 4
+              $A unroot; sleep 4
+              curl -sfL -o /tmp/app.apk "$APK_URL"
+              $A install -r -g /tmp/app.apk
+              $A shell am start -n <package>/<activity>
+              sleep 30
+              $A exec-out screencap -p > shot.png
+              $A logcat -d -v threadtime > logcat.txt
+          - uses: actions/upload-artifact@v4
+            if: always()
+            with: { name: tmp, path: "*.png\n*.txt" }
+
+После проверки такой воркфлоу либо удаляй, либо переноси в frida.yml
+отдельным режимом.
+
+12. ИТОГОВЫЙ ЧЕК-ЛИСТ ПРОГОНА
+
+1. файл лежит на dl и отдаётся (curl -sI → 200);
+2. gh workflow run с нужным mode и параметрами;
+3. gh run list → id, gh run watch;
+4. sleep 25, gh run download;
+5. смотрю final.png + logcat.txt + crash.txt + tombstone ПЕРЕД выводами;
+6. формулирую вывод сигнатурой (pid, pc, base, что именно умерло), а не
+   "работает/не работает";
+7. чищу /tmp/opencode/out.

@@ -1,0 +1,83 @@
+name: selftest
+on:
+  workflow_dispatch:
+    inputs:
+      apk:
+        description: "client apk url"
+        default: "https://dl.weak-elm.boxd.sh/bsremote-arm64-v8a.apk"
+jobs:
+  t:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq android-tools-adb curl openssh-client
+      - name: binder
+        run: |
+          sudo modprobe binder_linux
+          sudo mkdir -p /dev/binderfs
+          sudo mount -t binder binder /dev/binderfs
+      - name: redroid
+        run: |
+          docker run -d --name redroid --privileged \
+            -v /dev/binderfs:/dev/binderfs \
+            -p 127.0.0.1:5555:5555 --memory 6g \
+            redroid/redroid:14.0.0-latest \
+            androidboot.redroid_gpu_mode=guest \
+            androidboot.redroid_width=1280 androidboot.redroid_height=720 \
+            androidboot.redroid_dpi=240 androidboot.use_memfd=true
+          for i in $(seq 1 60); do
+            sleep 3
+            [ "$(timeout 10 docker exec redroid getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break
+          done
+          [ "$(timeout 10 docker exec redroid getprop sys.boot_completed | tr -d '\r')" = "1" ] || exit 1
+      - name: go
+        run: |
+          set +e
+          A="timeout 300 adb -s 127.0.0.1:5555"
+          mkdir -p out
+          timeout 30 adb connect 127.0.0.1:5555
+          timeout 60 adb -s 127.0.0.1:5555 wait-for-device
+          $A root; sleep 5
+          $A shell 'svc power stayon true'
+          $A shell 'locksettings set-disabled true'
+          $A unroot; sleep 6
+          A="timeout 300 adb -s 127.0.0.1:5555"
+          $A push agent/agent.jar /data/local/tmp/bsagent.jar
+          $A shell 'chmod 644 /data/local/tmp/bsagent.jar'
+          $A shell 'nohup app_process -Djava.class.path=/data/local/tmp/bsagent.jar / com.bsmod.remote.Agent bsagent 2000000 1 >/data/local/tmp/agent.log 2>&1 &'
+          sleep 2
+          $A forward tcp:5000 localabstract:bsagent
+          $A shell 'cat /data/local/tmp/agent.log'
+          # tunnel
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.SSH_KEY }}" > ~/.ssh/id_tun; chmod 600 ~/.ssh/id_tun
+          ssh -i ~/.ssh/id_tun -p 56115 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            -o ExitOnForwardFailure=yes -o ServerAliveInterval=20 -N -R 0.0.0.0:16000:127.0.0.1:5000 tunnel@weak-elm.boxd.sh &
+          sleep 8
+          curl -sfL -o /tmp/c.apk "${{ inputs.apk }}"; echo "apk=$(stat -c %s /tmp/c.apk)"
+          $A install -r -g /tmp/c.apk 2>&1 | tail -2
+          $A logcat -c
+          $A shell 'am start -n com.bsmod.rc/.MirrorActivity --es host weak-elm.boxd.sh --ei port 42118 --ei br 2000000 --ez audio false' 2>&1 | tail -2
+          sleep 12
+          $A exec-out screencap -p > out/s1.png
+          $A shell 'input tap 640 360'
+          sleep 6
+          $A exec-out screencap -p > out/s2.png
+          $A shell 'input tap 640 200'
+          sleep 5
+          $A exec-out screencap -p > out/s3.png
+          $A exec-out screencap -p > out/s4.png
+          $A shell 'cat /data/local/tmp/agent.log' > out/agent.log
+          $A shell 'dumpsys activity activities | grep -E "mResumedActivity|topResumed"' > out/act.txt
+          $A logcat -d -v threadtime | grep -iE "bsmod|Agent|venc|aenc|MediaCodec|crash" > out/lc.txt
+          $A logcat -d -b crash > out/crash.txt
+          $A shell 'ps -A | grep -E "app_process|bsmod"'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selftest
+          path: out/

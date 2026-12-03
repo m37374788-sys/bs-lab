@@ -1,0 +1,156 @@
+name: phone
+on:
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: "tunnel slot 1 or 2 (1 -> public 42118, 2 -> public 56164)"
+        default: "1"
+      minutes:
+        description: "session length in minutes"
+        default: "60"
+      game:
+        description: "1 = install and start the game (mod apk + splits)"
+        default: "1"
+      base_url:
+        description: "mod apk url"
+        default: "https://dl.weak-elm.boxd.sh/mod.apk"
+      bitrate:
+        description: "initial video bitrate (bps)"
+        default: "4000000"
+      audio:
+        description: "1 = stream audio"
+        default: "1"
+jobs:
+  phone:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq android-tools-adb curl xz-utils zipalign apksigner openssh-client || \
+            sudo apt-get install -y -qq android-tools-adb curl xz-utils openssh-client
+      - name: binder
+        run: |
+          sudo modprobe binder_linux
+          sudo mkdir -p /dev/binderfs
+          sudo mount -t binder binder /dev/binderfs
+      - name: redroid
+        run: |
+          docker pull redroid/redroid:14.0.0-latest
+          docker run -d --name redroid --privileged \
+            -v /dev/binderfs:/dev/binderfs \
+            -p 127.0.0.1:5555:5555 --memory 6g \
+            redroid/redroid:14.0.0-latest \
+            androidboot.redroid_gpu_mode=guest \
+            androidboot.redroid_width=1280 androidboot.redroid_height=720 \
+            androidboot.redroid_dpi=240 androidboot.use_memfd=true
+          for i in $(seq 1 60); do
+            sleep 3
+            [ "$(timeout 10 docker exec redroid getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break
+          done
+          [ "$(timeout 10 docker exec redroid getprop sys.boot_completed | tr -d '\r')" = "1" ] || { docker logs redroid | tail -20; exit 1; }
+      - name: connect and prep
+        run: |
+          set -e
+          timeout 30 adb connect 127.0.0.1:5555
+          timeout 60 adb -s 127.0.0.1:5555 wait-for-device
+          A="timeout 400 adb -s 127.0.0.1:5555"
+          $A root || true
+          sleep 4
+          for i in $(seq 1 20); do
+            adb connect 127.0.0.1:5555 >/dev/null 2>&1
+            case "$($A shell id 2>/dev/null | tr -d '\r')" in *uid=0*) break;; esac
+            sleep 2
+          done
+          $A shell 'svc power stayon true'
+          $A shell 'settings put system screen_off_timeout 2147483647'
+          $A shell 'settings put global window_animation_scale 0'
+          $A shell 'settings put global transition_animation_scale 0'
+          $A shell 'settings put global animator_duration_scale 0'
+          $A shell 'locksettings set-disabled true' || true
+          $A shell 'input keyevent 82' || true
+          echo "root-ok"
+      - name: game
+        if: inputs.game == '1'
+        run: |
+          set -e
+          mkdir -p apk && cd apk
+          stock="https://github.com/m37374788-sys/bs-lab/releases/download/v70888"
+          curl -sfL --retry 3 -o mod.apk "${{ inputs.base_url }}"
+          for f in config.armeabi_v7a-70888.apk config.xhdpi-70888.apk config.en-70888.apk; do
+            curl -sfL --retry 3 -O "$stock/$f"
+            if [ -x "$(command -v zipalign)" ]; then
+              zipalign -f -p 4 "$f" "$f.al"
+              apksigner sign --ks ../keys/mod.jks --ks-pass pass:modpass --key-pass pass:modpass \
+                --ks-key-alias mod --out "$f" "$f.al"
+            fi
+          done
+          A="timeout 600 adb -s 127.0.0.1:5555"
+          $A install-multiple --abi armeabi-v7a -r -g mod.apk config.*.apk 2>&1 | tail -2
+      - name: agent
+        run: |
+          set -e
+          A="timeout 400 adb -s 127.0.0.1:5555"
+          # Promon kills the app if adbd stays root: drop it before anything starts
+          $A unroot || true
+          sleep 5
+          for i in $(seq 1 20); do
+            adb connect 127.0.0.1:5555 >/dev/null 2>&1
+            case "$($A shell id 2>/dev/null | tr -d '\r')" in *uid=0*) sleep 2;; *) break;; esac
+          done
+          $A push agent/agent.jar /data/local/tmp/bsagent.jar >/dev/null
+          $A shell 'chmod 644 /data/local/tmp/bsagent.jar'
+          $A shell 'nohup app_process -Djava.class.path=/data/local/tmp/bsagent.jar / com.bsmod.remote.Agent bsagent ${{ inputs.bitrate }} ${{ inputs.audio }} >/data/local/tmp/agent.log 2>&1 &'
+          sleep 2
+          $A shell 'ps -A | grep -c app_process; cat /data/local/tmp/agent.log'
+          $A forward tcp:5000 localabstract:bsagent
+          $A shell 'am force-stop com.supercell.brawlstars' || true
+      - name: tunnel
+        run: |
+          set -e
+          PORT=${{ inputs.slot }}
+          if [ "$PORT" = "2" ]; then VM=16001; PUB=56164; else VM=16000; PUB=42118; fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.SSH_KEY }}" > ~/.ssh/id_tun
+          chmod 600 ~/.ssh/id_tun
+          for i in $(seq 1 30); do
+            if ssh -i ~/.ssh/id_tun -p 56115 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+                -o ExitOnForwardFailure=yes -o ServerAliveInterval=20 -o ServerAliveCountMax=3 \
+                -N -R 0.0.0.0:$VM:127.0.0.1:5000 tunnel@weak-elm.boxd.sh; then
+              echo "tunnel closed"; break
+            fi
+            echo "tunnel retry $i"; sleep 3
+          done &
+          sleep 12
+          echo "### Телефон готов" >> $GITHUB_STEP_SUMMARY
+          echo "Подключение: **weak-elm.boxd.sh:$PUB** слот $PORT" >> $GITHUB_STEP_SUMMARY
+      - name: start game and keep alive
+        run: |
+          A="timeout 400 adb -s 127.0.0.1:5555"
+          if [ "${{ inputs.game }}" = "1" ]; then
+            $A shell 'am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' || true
+          fi
+          END=$(( $(date +%s) + ${{ inputs.minutes }} * 60 ))
+          while [ "$(date +%s)" -lt "$END" ]; do
+            sleep 30
+            if ! $A shell 'pidof app_process' >/dev/null 2>&1; then
+              echo "agent died, restarting"
+              $A shell 'nohup app_process -Djava.class.path=/data/local/tmp/bsagent.jar / com.bsmod.remote.Agent bsagent ${{ inputs.bitrate }} ${{ inputs.audio }} >>/data/local/tmp/agent.log 2>&1 &' || true
+              $A forward tcp:5000 localabstract:bsagent || true
+            fi
+          done
+      - name: collect
+        if: always()
+        run: |
+          A="timeout 60 adb -s 127.0.0.1:5555"
+          mkdir -p out
+          $A shell 'cat /data/local/tmp/agent.log' > out/agent.log 2>&1 || true
+          $A logcat -d -v threadtime > out/logcat.txt 2>&1 || true
+          $A exec-out screencap -p > out/final.png 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone
+          path: out/
