@@ -108,7 +108,8 @@ jobs:
           $A install-multiple --abi ${{ inputs.abi }} -r -g mod.apk config.*.apk 2>&1 | tail -2
           if [ "${{ inputs.game }}" = "1" ]; then
             OUT="$GITHUB_WORKSPACE/out"; mkdir -p "$OUT"
-            $A push remote/probe.sh /data/local/tmp/probe.sh >/dev/null
+            $A push remote/probe.sh /data/local/tmp/probe.sh || true
+            $A shell 'chmod 755 /data/local/tmp/probe.sh' || true
             $A shell 'am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' || true
             $A shell 'nohup sh /data/local/tmp/probe.sh > /data/local/tmp/bt.txt 2>&1 &' || true
             sleep 45
