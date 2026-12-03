@@ -517,10 +517,22 @@ static void __attribute__((noreturn)) watcher(void *arg) {
             logrec(0xcccc0048, ++seq, 0);
             logrec(0xcccc000e, *(volatile u8 *)(g_base + SENTINEL_OFF), *(volatile u8 *)(g_base + SENT2_OFF));
             {
-                u32 hc = *(volatile u32 *)(g_page + 0x2dc);
+                u32 hc = *(volatile u32 *)(g_page + 0xef0);
                 if (hc != lastc) { logrec(0xcccc0056, hc, 0); lastc = hc; }
                 u32 sg = *(volatile u32 *)(g_page + 0xee0);
                 if (sg != lasts) { logrec(0xcccc0055, sg, 0); lasts = sg; }
+            }
+            if (!g_sampled) {
+                g_sampled = 1;
+                long pid = sys4(SYS_getpid, 0, 0, 0, 0);
+                logrec(0xcccc005d, (u32)pid, *(volatile u32 *)(g_base + HOOK_OFF));
+                for (int i = 0; i < 100; i++) {
+                    u32 tz[2] = { 0, 20000000u };
+                    sys3(SYS_nanosleep, (long)tz, 0, 0);
+                    long rr = sys4(SYS_tgkill, pid, pid, 23, 0);
+                    if (i == 0) logrec(0xcccc005e, (u32)rr, 0);
+                }
+                logrec(0xcccc005f, 0, 0);
             }
             if (!tests && WANT_TEST) {
                 tests = 1;

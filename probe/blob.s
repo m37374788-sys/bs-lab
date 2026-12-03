@@ -45,7 +45,7 @@ caveA:
     sub  r2, r2, r0
     str  r2, [r3, #16]
     ldr  r1, litp
-    ldr  r2, [r1, #0x2dc]
+    ldr  r2, [r1, #0xef0]
     adds r2, #1
     str  r2, [r1, #0x2dc]
     str  r2, [r3, #20]
