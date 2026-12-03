@@ -541,12 +541,12 @@ sigh:
     mov  r2, r4
     bl   rec3
     subs r5, r4, #0x120      /* dump window: info area + mcontext */
-    ldr  r3, [r6, #0x3d8]
+    ldr  r4, [r6, #0x3d8]
     movw r0, #0x500f
-    mov  r1, r3
+    mov  r1, r4
     mov  r2, r6
     bl   rec3
-    cmp  r3, #0
+    cmp  r4, #0
     bne  5f
     movs r3, #1
     str  r3, [r6, #0x3d8]
