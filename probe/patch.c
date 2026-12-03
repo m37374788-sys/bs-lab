@@ -80,35 +80,36 @@ extern const u8 _binary_blob_bin_end[];
 #define WANT_CALL 0
 #define WCALL 0xf58
 #define CAVE_OFF 0x0
-#define CAVE_BASE_SLOT 0x340
-#define CAVE_LOG_SLOT 0x350
-#define LITP 0x344
-#define LITP2 0x348
-#define LITP2B 0x34c
-#define LITP3 0x350
-#define SITESLOT 0x354
+#define CAVE_BASE_SLOT 0x3c0
+#define CAVE_LOG_SLOT 0x3d0
+#define LITP 0x3c4
+#define LITP2 0x3c8
+#define LITP2B 0x3cc
+#define LITP3 0x3d0
+#define SITESLOT 0x3d4
 #define ENTBUF 0xe00
-#define FD_SLOT 0x360
-#define SKIP 0xe90
-#define SKIPN 0xe94
-#define CHS 0x600
-#define CHP 0x60c
-#define LOGB 0x364
-#define TGTH 0x400
-#define KITH 0x440
-#define SIGH 0x480
-#define EXTH 0x4c0
-#define ABTH 0x500
-#define LG3 0x3c0
-#define DBGOPEN 0x760
-#define STUB 0x740
+#define STAGE 0xee0
+#define FD_SLOT 0x3e0
+#define SKIP 0xee4
+#define SKIPN 0xee8
+#define CHS 0x680
+#define CHP 0x68c
+#define LOGB 0x3e4
+#define TGTH 0x480
+#define KITH 0x4c0
+#define SIGH 0x500
+#define EXTH 0x540
+#define ABTH 0x580
+#define LG3 0x440
+#define DBGOPEN 0x830
+#define STUB 0x800
 #define CAVE_W0 0xc344f8dfu
-#define PATCH8 0x540
-#define REST 0x5c0
-#define PAGESLOT 0x610
-#define SIGHAND 0x614
-#define GUARD 0x358
-#define ECOUNT 0x35c
+#define PATCH8 0x5c0
+#define REST 0x640
+#define PAGESLOT 0x690
+#define SIGHAND 0x694
+#define GUARD 0x3d8
+#define ECOUNT 0x3dc
 
 #define HOOK_OFF 0x499674
 #define SENTINEL_OFF 0x73228
@@ -435,6 +436,7 @@ static void do_patch(u32 base) {
     *(volatile u32 *)(g_page + GUARD) = 0;
     *(volatile u32 *)(g_page + SKIP) = 1;
     *(volatile u32 *)(g_page + SKIPN) = 0;
+    *(volatile u32 *)(g_page + STAGE) = 0;
     *(volatile u32 *)(g_page + WCALL) = WANT_CALL;
     *(volatile u32 *)(g_page + FD_SLOT) = (u32)&g_logfd;
     if (WANT_HANDLER) install_handlers();
@@ -450,7 +452,7 @@ static void do_patch(u32 base) {
     bmemcpy((void *)(g_page + STUB), _binary_blob_bin_start + STUB, 8);
     *(volatile u32 *)(g_page + STUB + 4) = (u32)g_page + CAVE_OFF + 1;
     ((void (*)(u32, u32))((u32)g_page + PATCH8 + 1))(base + HOOK_OFF + 1, (u32)g_page + STUB);
-    sys3(SYS_cacheflush, g_page, g_page + 0x800, 0);
+    sys3(SYS_cacheflush, g_page, g_page + 0x1000, 0);
     sys3(SYS_cacheflush, base + HOOK_OFF, base + HOOK_OFF + 8, 0);
     logrec(g_hooked ? 0xcccc0009 : 0xcccc0005, *(volatile u32 *)(base + HOOK_OFF), base);
     logrec(0xcccc0040, *(volatile u32 *)(base + HOOK_OFF + 4), g_page);
@@ -514,10 +516,10 @@ static void __attribute__((noreturn)) watcher(void *arg) {
                     logrec(0xcccc0046, g_base, 0);
                     long v = ((long (*)(void *, void *))((u32)g_base + 0x499581))(0, 0);
                     logrec(0xcccc0049, (u32)v, 0);
-                    logrec(0xcccc0057, *(volatile u32 *)(g_page + 0x358), 0);
-                    *(volatile u32 *)(g_page + 0x358) = 0;
+                    logrec(0xcccc0057, *(volatile u32 *)(g_page + 0x3d8), 0);
+                    *(volatile u32 *)(g_page + 0x3d8) = 0;
                     logrec(0xcccc0058, 0, 0);
-                    *(volatile u32 *)(g_page + 0x358) = 0;
+                    *(volatile u32 *)(g_page + 0x3d8) = 0;
                     v = ((long (*)(void *, void *, u32))((u32)g_base + 0x466c04 + 1))((void *)0, (void *)0, 0);
                     logrec(0xcccc0059, (u32)v, 0);
                     for (;;) sys3(SYS_nanosleep, (long)g_ts, 0, 0);

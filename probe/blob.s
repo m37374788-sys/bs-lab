@@ -1,6 +1,12 @@
 .syntax unified
 .thumb
 
+.macro STAGE n
+    ldr  r12, litp
+    movs r3, #\n
+    str  r3, [r12, #0xee0]
+.endm
+
 .macro LOGTHUNK tag
     push {r0,r1,r2,r3,r4,lr}
     ldr  r2, [sp, #20]
@@ -23,6 +29,7 @@ caveA:
     str  sp, [r12, #48]
     str  lr, [r12, #52]
     str  r12, [r12, #56]
+    STAGE 1
     ldr  r3, litp2b
     movw r1, #0x0039
     movt r1, #0xaaaa
@@ -85,7 +92,7 @@ caveA:
     ldr  r2, [r12, #44]
     str  r2, [r3, #92]
     ldr  r1, litp
-    ldr  r1, [r1, #0x360]
+    ldr  r1, [r1, #0x3e0]
     ldr  r1, [r1]
     cmp  r1, #0
     blt  9f
@@ -117,7 +124,7 @@ caveA:
     ldr  r2, [r12, #52]
     str  r2, [r1, #20]
     ldr  r2, litp
-    ldr  r2, [r2, #0x360]
+    ldr  r2, [r2, #0x3e0]
     ldr  r2, [r2]
     cmp  r2, #0
     blt  4f
@@ -128,7 +135,8 @@ caveA:
     movs r2, #24
     movs r7, #4
     svc  #0
-4:  movs r5, #0
+4:  STAGE 2
+    movs r5, #0
 5:  ldr  r2, [r6, r5, lsl #2]
     movs r0, #0x54
     lsls r0, r0, #8
@@ -137,6 +145,7 @@ caveA:
     adds r5, #1
     cmp  r5, #32
     blt  5b
+    STAGE 3
     ldr  r2, [r4]
     ldr  r1, litp
     movw r3, #0xf20
@@ -148,7 +157,7 @@ caveA:
     movs r2, #0
     str  r2, [r1, #8]
     ldr  r2, litp
-    ldr  r2, [r2, #0x360]
+    ldr  r2, [r2, #0x3e0]
     ldr  r2, [r2]
     cmp  r2, #0
     blt  6f
@@ -159,6 +168,7 @@ caveA:
     movs r2, #12
     movs r7, #4
     svc  #0
+    STAGE 4
     ldr  r1, litp2
     ldr  r2, [r1, #8]
     ldr  r6, litp
@@ -172,7 +182,8 @@ caveA:
     movs r5, #0
     movw r4, #0xb5f0
     movt r4, #0xaf03
-9:  ldr  r3, [r2, #-1]
+9:  STAGE 5
+    ldr  r3, [r2, #-1]
     cmp  r3, r4
     beq  8f
     adds r5, #1
@@ -188,12 +199,14 @@ caveA:
     movw r1, #0xf30
     add  r0, r1
     stmia.w r0, {r3, r5}
-8:  ldr  r1, litp2
+8:  STAGE 7
+    ldr  r1, litp2
     movs r0, #0
     cmp  r3, r4
     beq  7f
     movs r0, #1
 7:  str  r0, [r1, #24]
+    STAGE 8
     movs r0, #0x3d
     movt r0, #0xaaaa
     mov  r1, r3
@@ -201,7 +214,7 @@ caveA:
     bl   rec3
     ldr  r1, litp2
     ldr  r2, [r1, #8]
-6:
+6:  STAGE 9
     pop  {r0, r1, r2, r3, r4, r5, r6, r7, lr}
     ldr  r12, litp2
     ldr  r4, [r12, #28]      /* fp */
@@ -238,10 +251,16 @@ caveA:
     ldr  ip, litp2
     ldr  r4, [ip, #28]
     ldr  r5, [ip, #0]
+    STAGE 10
     ldr  r1, [r5]
+    STAGE 11
     ldr.w r2, [sl]
+    STAGE 12
     ldr.w r0, [r4, #-36]
+    STAGE 13
     ldr  r0, [r0]
+    STAGE 14
+    ldr  ip, litp2
     adds ip, #12
     ldmia.w ip, {r3-r11}
     blx  r2
@@ -251,7 +270,7 @@ caveA:
     movt r12, #0xaaaa
     stmia.w r1, {r0, r7, r12}
     ldr  r2, litp
-    ldr  r2, [r2, #0x360]
+    ldr  r2, [r2, #0x3e0]
     ldr  r2, [r2]
     cmp  r2, #0
     blt  3f
@@ -277,7 +296,7 @@ rec3:
     ldr  r12, litp2b
     stmia.w r12, {r0, r1, r2}
     ldr  r3, litp
-    ldr  r3, [r3, #0x360]
+    ldr  r3, [r3, #0x3e0]
     ldr  r3, [r3]
     cmp  r3, #0
     blt  1f
@@ -290,7 +309,7 @@ rec3:
     pop  {r0, r1, lr}
 1:  bx   lr
 
-.org 0x340
+.org 0x3c0
 lit:
     .word 0
 litp:
@@ -304,7 +323,7 @@ litp3:
 siteslot:
     .word 0
 
-.org 0x358
+.org 0x3d8
 guard:
     .word 0
 ecount:
@@ -507,70 +526,135 @@ pageslot:
 .thumb_func
 sigh:
     push {r0,r1,r2,r3,r4,r5,r6,lr}
-    movw r0, #0x5007
-    bl   rec3
     ldr  r6, pageslot
-    movw r0, #0x5008
-    bl   rec3
-    mov  r4, sp
-    movw r0, #0x5009
+    movw r0, #0x5007
     mov  r1, sp
-    ldr  r2, [r4, #0]
+    ldr  r2, [sp, #0]        /* signo */
     bl   rec3
-    movw r0, #0x500a
-    ldr  r1, [r4, #0]        /* signo */
-    ldr  r2, [r4, #4]        /* siginfo* */
+    movw r0, #0x5008
+    ldr  r1, [sp, #4]
+    ldr  r2, [sp, #8]
     bl   rec3
-    movw r0, #0x500b
-    ldr  r4, [r4, #8]        /* ucontext* */
-    mov  r1, r4
-    ldr  r2, [r4, #0x5c]     /* uc pc */
+    movw r0, #0x5006
+    ldr  r1, [r6, #0xee0]    /* last cave stage */
+    mov  r2, sp
     bl   rec3
-    ldr  r3, [sp, #4]        /* siginfo* */
-    movw r0, #0x500c
+    ldr  r3, [sp, #4]        /* candidate siginfo* */
+    movw r0, #0x500d
     ldr  r1, [r3, #0x0c]     /* si_addr */
     ldr  r2, [r3, #0x08]     /* si_code */
     bl   rec3
-    ldr  r5, [r6, #0x358]
+    movw r0, #0x5009
+    ldr  r3, [sp, #4]
+    ldr  r1, [r3, #0x00]     /* si_signo */
+    mov  r2, sp
+    bl   rec3
+    ldr  r5, [r6, #0x3d8]
+    movw r0, #0x500f
+    mov  r1, r5
+    mov  r2, r6
+    bl   rec3
     cmp  r5, #0
     bne  5f
     movs r5, #1
-    str  r5, [r6, #0x358]
+    str  r5, [r6, #0x3d8]
+    mov  r4, sp
     movs r5, #0
-7:  mov  r1, r5
-    ldr  r2, [sp, r5, lsl #2]
-    movs r0, #0x55
+7:  movs r0, #0x52
     lsls r0, r0, #8
     add  r0, r5
+    mov  r1, r5
+    lsls r1, r1, #2
+    add  r1, r4
+    ldr  r2, [r1]
     bl   rec3
     adds r5, #1
-    cmp  r5, #96
+    cmp  r5, #0x100
     blt  7b
-    movw r0, #0x5003
-    ldr  r1, [sp, #0x54]
-    ldr  r2, [sp, #0x78]
+    ldr  r4, [sp, #4]
+    movs r5, #0
+8:  movs r0, #0x53
+    lsls r0, r0, #8
+    add  r0, r5
+    mov  r1, r5
+    lsls r1, r1, #2
+    add  r1, r4
+    ldr  r2, [r1]
     bl   rec3
-    movw r0, #0x5004
-    ldr  r1, [sp, #0x40]
-    ldr  r2, [sp, #0x64]
-    bl   rec3
-5:  ldr  r3, [r6, #0xe94]    /* skip counter */
+    adds r5, #1
+    cmp  r5, #0x100
+    blt  8b
+5:  ldr  r3, [r6, #0xee8]    /* skip counter */
     cmp  r3, #8
     bge  6f
-    ldr  r3, [r6, #0xe90]    /* skip enabled? */
+    ldr  r3, [r6, #0xee4]    /* skip enabled? */
     cmp  r3, #0
     beq  6f
+    movs r2, #0
+    ldr  r4, [sp, #8]        /* candidate A: ucontext* */
+    mov  r3, r4
+    bl   lookpc
+    cmp  r2, #0
+    bne  3f
+    ldr  r4, [sp, #4]        /* candidate B: siginfo* (compat layout) */
+    mov  r3, r4
+    bl   lookpc
+    cmp  r2, #0
+    beq  6f
+3:  ldr  r3, [r6, #0xee8]
     adds r3, #1
-    str  r3, [r6, #0xe94]
+    str  r3, [r6, #0xee8]
     movw r0, #0x500e
-    ldr  r1, [r4, #0x5c]     /* old pc */
-    adds r2, r1, #2          /* thumb: next instruction */
-    str  r2, [r4, #0x5c]
+    ldr  r1, [r2]            /* fault pc */
+    mov  r3, r1
+    bics r3, r3, #1
+    ldrh r3, [r3]
+    lsrs r3, r3, #11         /* 32-bit thumb prefix? */
+    cmp  r3, #0x1d
+    blt  1f
+    adds r1, #4
+    b    2f
+1:  adds r1, #2
+2:  str  r1, [r2]
+    mov  r1, r2
+    ldr  r2, [r2]
     bl   rec3
 6:
+
     pop  {r0,r1,r2,r3,r4,r5,r6,lr}
     movs r7, #173
     svc  #0
+
+lookpc:
+    /* r3 = candidate ucontext base, r6 = cave page -> r2 = address of pc word (0 = nope) */
+    push {r0,r1,lr}
+    movs r2, #0
+    cmp  r3, #0
+    beq  9f
+    ldr  r0, [r3, #0x5c]
+    ldr  r1, [r3, #0x60]
+    mov  r2, r0
+    subs r2, r2, r6
+    cmp  r2, #0x1000
+    blo  4f
+    ands r2, r1, #0x1f      /* cpsr-mode bits == user? */
+    cmp  r2, #0x10
+    bne  2f
+    cmp  r0, #0x1000
+    blo  2f
+    movs r2, #0
+    adds r2, r3, #0x5c
+    b    9f
+2:  mov  r2, r1
+    subs r2, r2, r6
+    cmp  r2, #0x1000
+    blo  3f
+    movs r2, #0
+    b    9f
+3:  adds r2, r3, #0x60
+    b    9f
+4:  adds r2, r3, #0x5c
+9:  pop  {r0,r1,pc}
 
 .section .cy,"ax"
 .thumb
