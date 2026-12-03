@@ -82,10 +82,11 @@ jobs:
           $A shell 'cat /data/local/tmp/agent.log' > out/agent.log
           $A shell 'dumpsys activity activities | grep -E "mResumedActivity|topResumed"' > out/act.txt
           $A logcat -d -v threadtime > out/lc_full.txt
-          $A logcat -d -v threadtime | grep -iE "bsmod|BSagent|Agent|venc|aenc|MediaCodec|crash|Exception" > out/lc.txt
+          $A logcat -d -v threadtime | grep -iE "bsmod|BSagent|BSagentRaw|MediaCodec|crash|Exception" > out/lc.txt
           $A logcat -d -b crash > out/crash.txt
           $A shell 'ps -A | grep -E "app_process|bsmod"' > out/ps.txt
           $A shell 'dumpsys SurfaceFlinger --list' > out/sf.txt
+          $A shell 'dumpsys display | grep -E "mDisplayId|uniqueId|state" | head -20' > out/dpy.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
