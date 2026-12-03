@@ -29,6 +29,9 @@ on:
       image:
         description: "redroid image tag"
         default: "redroid/redroid:14.0.0-latest"
+      spoof:
+        description: "1 = present a xiaomi fingerprint instead of redroid"
+        default: "0"
       resign:
         description: "1 = re-sign the stock splits with the mod key"
         default: "1"
@@ -48,11 +51,30 @@ jobs:
           sudo modprobe binder_linux
           sudo mkdir -p /dev/binderfs
           sudo mount -t binder binder /dev/binderfs
+      - name: props
+        run: |
+          docker pull ${{ inputs.image }} >/dev/null
+          docker create --name bp ${{ inputs.image }} true >/dev/null
+          docker cp bp:/system/build.prop /tmp/build.prop
+          docker rm bp >/dev/null
+          cp /tmp/build.prop /tmp/build.prop.orig
+          if [ "${{ inputs.spoof }}" = "1" ]; then
+            sed -i -e 's|^ro.build.fingerprint=.*|ro.build.fingerprint=Xiaomi/venus/venus:13/TKQ1.221013.002/V14.0.6.0.TKBEUXM:user/release-keys|' \
+                   -e 's|^ro.build.tags=.*|ro.build.tags=release-keys|' \
+                   -e 's|^ro.build.id=.*|ro.build.id=TKQ1.221013.002|' \
+                   -e 's|^ro.product.brand=.*|ro.product.brand=Xiaomi|' \
+                   -e 's|^ro.product.model=.*|ro.product.model=M2102K1G|' \
+                   -e 's|^ro.product.device=.*|ro.product.device=venus|' \
+                   -e 's|^ro.product.name=.*|ro.product.name=venus|' \
+                   -e 's|^ro.product.manufacturer=.*|ro.product.manufacturer=Xiaomi|' /tmp/build.prop
+          fi
+          grep -E '^ro.build.fingerprint|^ro.product.model' /tmp/build.prop
       - name: redroid
         run: |
-          docker pull ${{ inputs.image }}
+          docker pull ${{ inputs.image }} >/dev/null
           docker run -d --name redroid --privileged \
             -v /dev/binderfs:/dev/binderfs \
+            -v /tmp/build.prop:/system/build.prop \
             -p 127.0.0.1:5555:5555 --memory 6g \
             ${{ inputs.image }} \
             androidboot.redroid_gpu_mode=guest \
@@ -108,7 +130,7 @@ jobs:
           $A install-multiple --abi ${{ inputs.abi }} -r -g mod.apk config.*.apk 2>&1 | tail -2
           if [ "${{ inputs.game }}" = "1" ]; then
             OUT="$GITHUB_WORKSPACE/out"; mkdir -p "$OUT"
-            $A push remote/probe.sh /data/local/tmp/probe.sh || true
+            $A push "$GITHUB_WORKSPACE/remote/probe.sh" /data/local/tmp/probe.sh || true
             $A shell 'chmod 755 /data/local/tmp/probe.sh' || true
             $A shell 'am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' || true
             $A shell 'nohup sh /data/local/tmp/probe.sh > /data/local/tmp/bt.txt 2>&1 &' || true
