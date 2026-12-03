@@ -1,46 +1,66 @@
 #!/usr/bin/env python3
-# Rewrite a redroid build.prop so the guest looks like a real Xiaomi phone.
-# Brawl Stars' packer is far less friendly to emulators / userdebug builds.
+# Rewrite redroid prop files so the guest looks like a real Xiaomi phone.
+#
+# usage: spoof.py FILE...
+#
+# The Brawl Stars packer (Promon) segfaults the app on redroid before the first
+# activity frame.  The most likely reason is the "redroid userdebug test-keys"
+# identity it can read from the props, so every partition fingerprint/product
+# is replaced with one from a real device.
 import sys
 
-p = sys.argv[1]
+FP = "Xiaomi/venus/venus:13/TKQ1.221013.002/V14.0.6.0.TKBEUXM:user/release-keys"
+DESC = "venus-user 13 TKQ1.221013.002 V14.0.6.0.TKBEUXM release-keys"
+ID = "TKQ1.221013.002"
 
-vals = {
-    "ro.product.system.brand": "Xiaomi",
-    "ro.product.system.device": "venus",
-    "ro.product.system.manufacturer": "Xiaomi",
-    "ro.product.system.model": "M2102K1G",
-    "ro.product.system.name": "venus",
-    "ro.build.tags": "release-keys",
-    "ro.build.id": "TKQ1.221013.002",
-    "ro.build.flavor": "venus-user",
-    "ro.build.product": "venus",
-    "ro.build.type": "user",
-    "ro.build.description": "venus-user 13 TKQ1.221013.002 V14.0.6.0.TKBEUXM release-keys",
-}
+PARTS = ["system", "vendor", "odm", "product", "system_ext", "system_dlkm"]
 
-lines = open(p).read().splitlines()
-out, seen = [], set()
-for line in lines:
-    k = line.split("=", 1)[0]
-    if k in vals:
-        out.append(k + "=" + vals[k])
-        seen.add(k)
-    else:
-        out.append(line)
+vals = {}
 
-for k, v in vals.items():
-    if k not in seen:
-        out.append(k + "=" + v)
+for part in PARTS:
+    vals["ro.product.%s.brand" % part] = "Xiaomi"
+    vals["ro.product.%s.device" % part] = "venus"
+    vals["ro.product.%s.manufacturer" % part] = "Xiaomi"
+    vals["ro.product.%s.model" % part] = "M2102K1G"
+    vals["ro.product.%s.name" % part] = "venus"
+    vals["ro.%s.build.fingerprint" % part] = FP
+    vals["ro.%s.build.description" % part] = DESC
+    vals["ro.%s.build.id" % part] = ID
+    vals["ro.%s.build.flavor" % part] = "venus-user"
+    vals["ro.%s.build.product" % part] = "venus"
+    vals["ro.%s.build.tags" % part] = "release-keys"
+    vals["ro.%s.build.type" % part] = "user"
 
-out.append(
-    "ro.build.fingerprint=Xiaomi/venus/venus:13/TKQ1.221013.002/V14.0.6.0.TKBEUXM:user/release-keys"
+# unprefixed / legacy names
+vals.update(
+    {
+        "ro.build.fingerprint": FP,
+        "ro.build.description": DESC,
+        "ro.build.id": ID,
+        "ro.build.flavor": "venus-user",
+        "ro.build.product": "venus",
+        "ro.build.tags": "release-keys",
+        "ro.build.type": "user",
+        "ro.product.brand": "Xiaomi",
+        "ro.product.device": "venus",
+        "ro.product.manufacturer": "Xiaomi",
+        "ro.product.model": "M2102K1G",
+        "ro.product.name": "venus",
+    }
 )
-out.append("ro.product.brand=Xiaomi")
-out.append("ro.product.model=M2102K1G")
-out.append("ro.product.device=venus")
-out.append("ro.product.name=venus")
-out.append("ro.product.manufacturer=Xiaomi")
 
-open(p, "w").write("\n".join(out) + "\n")
-print("spoofed", len(seen))
+for path in sys.argv[1:]:
+    lines = open(path, errors="replace").read().splitlines()
+    out, seen = [], set()
+    for line in lines:
+        key = line.split("=", 1)[0]
+        if key in vals:
+            out.append(key + "=" + vals[key])
+            seen.add(key)
+        else:
+            out.append(line)
+    for key, val in vals.items():
+        if key not in seen:
+            out.append(key + "=" + val)
+    open(path, "w").write("\n".join(out) + "\n")
+    print("spoofed", path, len(seen), "of", len(vals))
