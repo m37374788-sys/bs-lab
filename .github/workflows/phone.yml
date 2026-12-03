@@ -207,6 +207,7 @@ jobs:
           adb connect 127.0.0.1:5555 >/dev/null 2>&1 || true
           $A shell 'cat /data/tombstones/tombstone_* 2>/dev/null' > out/tombstones.txt 2>&1 || true
           $A shell 'getprop' > out/props.txt 2>&1 || true
+          $A shell 'getconf PAGESIZE; uname -a; cat /proc/cpuinfo | grep -m1 -i "processor\|Hardware"' > out/host.txt 2>&1 || true
           $A exec-out screencap -p > out/final.png 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: always()
