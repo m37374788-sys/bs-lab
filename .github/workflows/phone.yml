@@ -108,7 +108,9 @@ jobs:
           $A install-multiple --abi ${{ inputs.abi }} -r -g mod.apk config.*.apk 2>&1 | tail -2
           if [ "${{ inputs.game }}" = "1" ]; then
             OUT="$GITHUB_WORKSPACE/out"; mkdir -p "$OUT"
+            $A push remote/probe.sh /data/local/tmp/probe.sh >/dev/null
             $A shell 'am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' || true
+            $A shell 'nohup sh /data/local/tmp/probe.sh > /data/local/tmp/bt.txt 2>&1 &' || true
             sleep 45
             $A exec-out screencap -p > "$OUT/warm1.png" || true
             sleep 25
@@ -173,6 +175,7 @@ jobs:
           A="timeout 60 adb -s 127.0.0.1:5555"
           mkdir -p out
           $A shell 'cat /data/local/tmp/agent.log' > out/agent.log 2>&1 || true
+          $A shell 'cat /data/local/tmp/bt.txt' > out/bt.txt 2>&1 || true
           $A logcat -d -v threadtime > out/logcat.txt 2>&1 || true
           $A shell 'dumpsys dropbox --print data_app_anr' > out/anr.txt 2>&1 || true
           $A shell 'ps -A -o PID,%CPU,RSS,NAME | grep -iE brawl' > out/ps2.txt 2>&1 || true
