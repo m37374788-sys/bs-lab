@@ -57,18 +57,10 @@ jobs:
           docker create --name bp ${{ inputs.image }} true >/dev/null
           docker cp bp:/system/build.prop /tmp/build.prop
           docker rm bp >/dev/null
-          cp /tmp/build.prop /tmp/build.prop.orig
           if [ "${{ inputs.spoof }}" = "1" ]; then
-            sed -i -e 's|^ro.build.fingerprint=.*|ro.build.fingerprint=Xiaomi/venus/venus:13/TKQ1.221013.002/V14.0.6.0.TKBEUXM:user/release-keys|' \
-                   -e 's|^ro.build.tags=.*|ro.build.tags=release-keys|' \
-                   -e 's|^ro.build.id=.*|ro.build.id=TKQ1.221013.002|' \
-                   -e 's|^ro.product.brand=.*|ro.product.brand=Xiaomi|' \
-                   -e 's|^ro.product.model=.*|ro.product.model=M2102K1G|' \
-                   -e 's|^ro.product.device=.*|ro.product.device=venus|' \
-                   -e 's|^ro.product.name=.*|ro.product.name=venus|' \
-                   -e 's|^ro.product.manufacturer=.*|ro.product.manufacturer=Xiaomi|' /tmp/build.prop
+            python3 "$GITHUB_WORKSPACE/remote/spoof.py" /tmp/build.prop
           fi
-          grep -E '^ro.build.fingerprint|^ro.product.model' /tmp/build.prop
+          grep -a "fingerprint" /tmp/build.prop || true
       - name: redroid
         run: |
           docker pull ${{ inputs.image }} >/dev/null
