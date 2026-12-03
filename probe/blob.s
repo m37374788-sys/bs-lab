@@ -85,7 +85,7 @@ caveA:
     ldr  r2, [r12, #44]
     str  r2, [r3, #92]
     ldr  r1, litp
-    ldr  r1, [r1, #0x2e0]
+    ldr  r1, [r1, #0x360]
     ldr  r1, [r1]
     cmp  r1, #0
     blt  9f
@@ -117,7 +117,7 @@ caveA:
     ldr  r2, [r12, #52]
     str  r2, [r1, #20]
     ldr  r2, litp
-    ldr  r2, [r2, #0x2e0]
+    ldr  r2, [r2, #0x360]
     ldr  r2, [r2]
     cmp  r2, #0
     blt  4f
@@ -148,7 +148,7 @@ caveA:
     movs r2, #0
     str  r2, [r1, #8]
     ldr  r2, litp
-    ldr  r2, [r2, #0x2e0]
+    ldr  r2, [r2, #0x360]
     ldr  r2, [r2]
     cmp  r2, #0
     blt  6f
@@ -203,28 +203,55 @@ caveA:
     ldr  r2, [r1, #8]
 6:
     pop  {r0, r1, r2, r3, r4, r5, r6, r7, lr}
-    ldr  ip, litp
-    ldr  ip, [ip, #0xf58]
-    cmp  ip, #0
-    beq  5f
+    ldr  r12, litp2
+    ldr  r4, [r12, #28]      /* fp */
+    ldr  r5, [r12, #0]       /* state ptr (stub r0) */
+    movw r0, #0x0040
+    movt r0, #0xaaaa
+    mov  r1, r4
+    mov  r2, r5
+    bl   rec3
+    ldr  r3, [r5]
+    movw r0, #0x0041
+    movt r0, #0xaaaa
+    mov  r1, r3
+    ldr  r2, [r5, #4]
+    bl   rec3
+    ldr  r3, [r4, #-36]
+    movw r0, #0x0042
+    movt r0, #0xaaaa
+    mov  r1, r3
+    mov  r2, r7
+    bl   rec3
+    ldr  r3, [r4, #-36]
+    ldr  r3, [r3]
+    movw r0, #0x0043
+    movt r0, #0xaaaa
+    mov  r1, r3
+    ldr  r2, [sl]
+    bl   rec3
+    movw r0, #0x0044
+    movt r0, #0xaaaa
+    mov  r1, sl
+    ldr  r2, [sl]
+    bl   rec3
     ldr  ip, litp2
-    ldr  r6, [ip, #24]
-    cmp  r6, #1
-    beq  5f
-    ldr  r1, [r0, #0]
-    ldr  r0, [sp, #4]
-    ldr  r0, [r0, #0]
+    ldr  r4, [ip, #28]
+    ldr  r5, [ip, #0]
+    ldr  r1, [r5]
     ldr.w r2, [sl]
+    ldr.w r0, [r4, #-36]
+    ldr  r0, [r0]
+    adds ip, #12
+    ldmia.w ip, {r3-r11}
     blx  r2
-    b    4f
-5:  movs r0, #0
 4:
     ldr  r1, litp2b
     movw r12, #0x003c
     movt r12, #0xaaaa
     stmia.w r1, {r0, r7, r12}
     ldr  r2, litp
-    ldr  r2, [r2, #0x2e0]
+    ldr  r2, [r2, #0x360]
     ldr  r2, [r2]
     cmp  r2, #0
     blt  3f
@@ -250,7 +277,7 @@ rec3:
     ldr  r12, litp2b
     stmia.w r12, {r0, r1, r2}
     ldr  r3, litp
-    ldr  r3, [r3, #0x2e0]
+    ldr  r3, [r3, #0x360]
     ldr  r3, [r3]
     cmp  r3, #0
     blt  1f
@@ -263,7 +290,7 @@ rec3:
     pop  {r0, r1, lr}
 1:  bx   lr
 
-.org 0x2c0
+.org 0x340
 lit:
     .word 0
 litp:
@@ -277,7 +304,7 @@ litp3:
 siteslot:
     .word 0
 
-.org 0x2d8
+.org 0x358
 guard:
     .word 0
 ecount:
@@ -485,13 +512,30 @@ sigh:
     ldr  r6, pageslot
     movw r0, #0x5008
     bl   rec3
-    ldr  r4, [sp, #4]
-    adds r4, #0x80
-    ldr  r5, [r6, #0x2d8]
+    mov  r4, sp
+    movw r0, #0x5009
+    mov  r1, sp
+    ldr  r2, [r4, #0]
+    bl   rec3
+    movw r0, #0x500a
+    ldr  r1, [r4, #0]        /* signo */
+    ldr  r2, [r4, #4]        /* siginfo* */
+    bl   rec3
+    movw r0, #0x500b
+    ldr  r4, [r4, #8]        /* ucontext* */
+    mov  r1, r4
+    ldr  r2, [r4, #0x5c]     /* uc pc */
+    bl   rec3
+    ldr  r3, [sp, #4]        /* siginfo* */
+    movw r0, #0x500c
+    ldr  r1, [r3, #0x0c]     /* si_addr */
+    ldr  r2, [r3, #0x08]     /* si_code */
+    bl   rec3
+    ldr  r5, [r6, #0x358]
     cmp  r5, #0
-    bne  6f
+    bne  5f
     movs r5, #1
-    str  r5, [r6, #0x2d8]
+    str  r5, [r6, #0x358]
     movs r5, #0
 7:  mov  r1, r5
     ldr  r2, [sp, r5, lsl #2]
@@ -510,23 +554,18 @@ sigh:
     ldr  r1, [sp, #0x40]
     ldr  r2, [sp, #0x64]
     bl   rec3
-    movw r0, #0x5009
-    mov  r1, sp
-    ldr  r2, [sp, #0]
-    bl   rec3
-    mov  r4, sp
-    adds r4, #32
-    movw r0, #0x500a
-    ldr  r1, [r4]
-    ldr  r2, [r4, #4]
-    bl   rec3
-    movw r0, #0x500b
-    ldr  r1, [r4, #0xdc]
-    ldr  r2, [r4, #0x0c]
-    bl   rec3
-    movw r0, #0x500c
-    ldr  r1, [r4, #0xa0]
-    ldr  r2, [r4, #0xac]
+5:  ldr  r3, [r6, #0xe94]    /* skip counter */
+    cmp  r3, #8
+    bge  6f
+    ldr  r3, [r6, #0xe90]    /* skip enabled? */
+    cmp  r3, #0
+    beq  6f
+    adds r3, #1
+    str  r3, [r6, #0xe94]
+    movw r0, #0x500e
+    ldr  r1, [r4, #0x5c]     /* old pc */
+    adds r2, r1, #2          /* thumb: next instruction */
+    str  r2, [r4, #0x5c]
     bl   rec3
 6:
     pop  {r0,r1,r2,r3,r4,r5,r6,lr}
