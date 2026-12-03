@@ -78,6 +78,7 @@ extern const u8 _binary_blob_bin_end[];
 #define WANT_HANDLER 1
 #define WANT_HOOK 1
 #define WANT_CALL 0
+#define WANT_TEST 0
 #define WCALL 0xf58
 #define CAVE_OFF 0x0
 #define CAVE_BASE_SLOT 0x3c0
@@ -101,9 +102,9 @@ extern const u8 _binary_blob_bin_end[];
 #define EXTH 0x540
 #define ABTH 0x580
 #define LG3 0x440
-#define DBGOPEN 0x830
-#define STUB 0x800
-#define CAVE_W0 0xc344f8dfu
+#define DBGOPEN 0x880
+#define STUB 0x850
+#define CAVE_W0 0xc3c4f8dfu
 #define PATCH8 0x5c0
 #define REST 0x640
 #define PAGESLOT 0x690
@@ -510,7 +511,7 @@ static void __attribute__((noreturn)) watcher(void *arg) {
             if (w != last) { logrec(0xcccc000a, w, g_base); last = w; }
             logrec(0xcccc0048, ++seq, 0);
             logrec(0xcccc000e, *(volatile u8 *)(g_base + SENTINEL_OFF), *(volatile u8 *)(g_base + SENT2_OFF));
-            if (!tests) {
+            if (!tests && WANT_TEST) {
                 tests = 1;
                 if (sys5(SYS_clone, 0x00000f11, (long)(tstack2 + sizeof tstack2), 0, 0, 0) == 0) {
                     logrec(0xcccc0046, g_base, 0);
