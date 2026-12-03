@@ -440,6 +440,8 @@ jobs:
             tl=$($A shell 'su 0 ls -t /data/tombstones' 2>/dev/null | tr -d '\r' | head -1)
             echo "tomb=$tl" >> /tmp/frida.out
             if [ -n "$tl" ]; then $A shell "su 0 cat /data/tombstones/$tl" > ../out/tombstone.txt 2>/dev/null; fi
+            for f in $($A shell 'su 0 ls -t /data/anr/anr_* 2>/dev/null | tr -d "\r" | head -2'); do $A shell "su 0 cat $f" > ../out/anr_$(basename $f) 2>/dev/null; done
+            $A shell 'su 0 ls -l /data/anr/' >> /tmp/frida.out 2>&1
             $A shell 'ls -l /data/local/tmp/m_w.bin /data/local/tmp/m_h.bin' >> /tmp/frida.out 2>&1
             set -e
           else
