@@ -80,7 +80,7 @@ extern const u8 _binary_blob_bin_end[];
 #define WANT_HANDLER 1
 #define WANT_HOOK 1
 #define WANT_CALL 0
-#define WANT_TEST 1
+#define WANT_TEST 0
 #define WCALL 0xf58
 #define CAVE_OFF 0x0
 #define CAVE_BASE_SLOT 0x3c0
@@ -504,7 +504,7 @@ static void do_patch(u32 base) {
 
 static void __attribute__((noreturn)) watcher(void *arg) {
     (void)arg;
-    u32 last = 0, seq = 0;
+    u32 last = 0, seq = 0, lastc = 0, lasts = 0xffffffffu;
     int tests = 0;
     for (;;) {
         if (!g_hooked) {
@@ -516,6 +516,12 @@ static void __attribute__((noreturn)) watcher(void *arg) {
             if (w != last) { logrec(0xcccc000a, w, g_base); last = w; }
             logrec(0xcccc0048, ++seq, 0);
             logrec(0xcccc000e, *(volatile u8 *)(g_base + SENTINEL_OFF), *(volatile u8 *)(g_base + SENT2_OFF));
+            {
+                u32 hc = *(volatile u32 *)(g_page + 0x2dc);
+                if (hc != lastc) { logrec(0xcccc0056, hc, 0); lastc = hc; }
+                u32 sg = *(volatile u32 *)(g_page + 0xee0);
+                if (sg != lasts) { logrec(0xcccc0055, sg, 0); lasts = sg; }
+            }
             if (!tests && WANT_TEST) {
                 tests = 1;
                 {
