@@ -100,7 +100,7 @@ jobs:
             adb connect 127.0.0.1:5555 >/dev/null 2>&1
             case "$($A shell id 2>/dev/null | tr -d '\r')" in *uid=0*) sleep 2;; *) break;; esac
           done
-          $A push agent/agent.jar /data/local/tmp/bsagent.jar >/dev/null
+          $A push remote/agent/agent.jar /data/local/tmp/bsagent.jar >/dev/null
           $A shell 'chmod 644 /data/local/tmp/bsagent.jar'
           $A shell 'nohup app_process -Djava.class.path=/data/local/tmp/bsagent.jar / com.bsmod.remote.Agent bsagent ${{ inputs.bitrate }} ${{ inputs.audio }} >/data/local/tmp/agent.log 2>&1 &'
           sleep 2

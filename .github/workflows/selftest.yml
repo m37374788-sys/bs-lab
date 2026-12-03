@@ -46,7 +46,7 @@ jobs:
           $A shell 'locksettings set-disabled true'
           $A unroot; sleep 6
           A="timeout 300 adb -s 127.0.0.1:5555"
-          $A push agent/agent.jar /data/local/tmp/bsagent.jar
+          $A push remote/agent/agent.jar /data/local/tmp/bsagent.jar
           $A shell 'chmod 644 /data/local/tmp/bsagent.jar'
           $A shell 'nohup app_process -Djava.class.path=/data/local/tmp/bsagent.jar / com.bsmod.remote.Agent bsagent 2000000 1 >/data/local/tmp/agent.log 2>&1 &'
           sleep 2
