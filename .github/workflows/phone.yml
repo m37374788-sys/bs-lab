@@ -166,6 +166,11 @@ jobs:
           $A logcat -d -v threadtime > out/logcat.txt 2>&1 || true
           $A shell 'dumpsys dropbox --print data_app_anr' > out/anr.txt 2>&1 || true
           $A shell 'ps -A -o PID,%CPU,RSS,NAME | grep -iE brawl' > out/ps2.txt 2>&1 || true
+          $A root >/dev/null 2>&1 || true
+          sleep 4
+          adb connect 127.0.0.1:5555 >/dev/null 2>&1 || true
+          $A shell 'cat /data/tombstones/tombstone_* 2>/dev/null' > out/tombstones.txt 2>&1 || true
+          $A shell 'getprop' > out/props.txt 2>&1 || true
           $A exec-out screencap -p > out/final.png 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: always()
