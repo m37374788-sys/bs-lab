@@ -82,6 +82,8 @@ jobs:
           sleep 5
           $A exec-out screencap -p > out/s3.png
           $A exec-out screencap -p > out/s4.png
+          $A push remote/sample.h264 /data/local/tmp/s.h264
+          $A shell 'CLASSPATH=/data/local/tmp/bsagent.jar app_process / com.bsmod.remote.Agent dectest /data/local/tmp/s.h264' > out/dectest.txt 2>&1
           $A shell 'cat /data/local/tmp/agent.log' > out/agent.log
           $A root >/dev/null 2>&1; sleep 3
           $A pull /data/data/com.bsmod.rc/cache/client.h264 out/client.h264 2>/dev/null || true
