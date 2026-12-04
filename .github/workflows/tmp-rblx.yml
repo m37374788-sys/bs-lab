@@ -291,3 +291,10 @@ jobs:
           $A exec-out screencap -p > out/jump3.png 2>/dev/null || true
           grep -E 'RbxMod' logcat.txt > out/mod.txt 2>/dev/null || true
           $A logcat -d > out/log2.txt 2>/dev/null || true
+      - name: upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rblx
+          path: out/
+          if-no-files-found: warn
