@@ -155,16 +155,25 @@ jobs:
             echo "tap '$1' -> $XY" >> out/ui.txt
             [ -n "$XY" ] && $A shell input tap $XY
           }
-          $A exec-out screencap -p > out/game.png 2>/dev/null || true
-          $A shell input tap 115 203
+          # ждём, пока Roblox реально отрисует UI (чёрный кадр весит ~10 КБ)
+          for i in $(seq 1 45); do
+            $A exec-out screencap -p > out/game.png 2>/dev/null || true
+            sz=$(stat -c %s out/game.png 2>/dev/null)
+            echo "render $i: ${sz:-0}" >> out/ui.txt
+            [ "${sz:-0}" -gt 40000 ] && break
+            sleep 2
+          done
+          BX=115; BY=203
+          $A shell input tap $BX $BY
           sleep 3
           $A exec-out screencap -p > out/panel.png 2>/dev/null || true
-          $A shell input tap 356 326
+          $A shell input tap 200 $((BY + 83))
           sleep 3
           $A exec-out screencap -p > out/toggle.png 2>/dev/null || true
-          $A shell input tap 352 390
+          $A shell input tap 200 $((BY + 147))
           sleep 2
           $A exec-out screencap -p > out/toggle2.png 2>/dev/null || true
+          $A logcat -d -v threadtime | grep -iE 'RbxMod|libmod' > out/log2.txt 2>/dev/null || true
           $A logcat -d -v threadtime | grep -iE 'RbxMod|libmod' > out/log2.txt 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: always()
