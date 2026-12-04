@@ -47,6 +47,7 @@ jobs:
       - name: run
         run: |
           set +e
+          mkdir -p out
           A="timeout 400 adb -s 127.0.0.1:5555"
           timeout 20 adb connect 127.0.0.1:5555
           timeout 60 adb -s 127.0.0.1:5555 wait-for-device
@@ -57,57 +58,46 @@ jobs:
           $A root
           sleep 8
           $A wait-for-device
-          mkdir -p out
           $A shell getprop ro.product.cpu.abilist > out/abi.txt
           $A shell getprop ro.zygote >> out/abi.txt
           curl -sL -o mod.apk "${{ inputs.url }}"
           ls -l mod.apk >> out/abi.txt
           $A install -r -g mod.apk > out/install.txt 2>&1 || $A install -r mod.apk >> out/install.txt 2>&1
           tail -3 out/install.txt
-          $A shell appops set --uid com.roblox.client SYSTEM_ALERT_WINDOW allow || true
-          $A shell appops get com.roblox.client SYSTEM_ALERT_WINDOW > out/appops.txt 2>&1 || true
-          $A shell pm grant com.roblox.client android.permission.POST_NOTIFICATIONS || true
+          $A shell appops set com.roblox.client SYSTEM_ALERT_WINDOW allow > out/appops.txt 2>&1
+          $A shell "cmd appops set com.roblox.client SYSTEM_ALERT_WINDOW allow" >> out/appops.txt 2>&1
+          $A shell appops get com.roblox.client SYSTEM_ALERT_WINDOW >> out/appops.txt 2>&1
           if $A shell pm list packages | grep -q com.roblox.client; then echo INSTALLED > out/state.txt; else echo NOT_INSTALLED > out/state.txt; fi
           $A shell am force-stop com.roblox.client || true
           $A logcat -c || true
           $A unroot || true
           sleep 8
           $A shell am start -n com.roblox.client/com.roblox.client.startup.ActivitySplash > out/am.txt 2>&1
-          # диалог "приложение не совместимо с новым Android" (32-битная сборка)
           sleep 12
           $A exec-out screencap -p > out/d0.png 2>/dev/null || true
+          # диалог "приложение не совместимо с новым Android": жмём кнопку
           $A shell input tap 970 420
-          sleep 3
+          sleep 4
+          $A exec-out screencap -p > out/d1.png 2>/dev/null || true
           $A shell dumpsys window | grep mCurrentFocus > out/focus1.txt 2>&1
-          # если открылись настройки "Поверх других приложений" — включаем тумблер
-          $A shell uiautomator dump /sdcard/u1.xml >/dev/null 2>&1 || true
-          $A pull /sdcard/u1.xml out/u1.xml >/dev/null 2>&1 || true
-          python3 - <<'EOF' > out/tap.txt 2>&1 || true
-          import re
-          x=open('out/u1.xml', encoding='utf-8', errors='ignore').read()
-          m=[n for n in re.findall(r'<node[^>]*>', x) if 'Switch' in n]
-          if m:
-              b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', m[0])
-              print(int((int(b.group(1))+int(b.group(3)))/2), int((int(b.group(2))+int(b.group(4)))/2))
-          EOF
-          XY=$(cat out/tap.txt)
-          echo "tap overlay toggle at $XY" >> out/tap.txt
-          [ -n "$XY" ] && $A shell input tap $XY
-          sleep 2
-          $A shell appops get com.roblox.client SYSTEM_ALERT_WINDOW >> out/appops.txt 2>&1 || true
-          # вернуть Roblox на передний план вместо BACK
-          $A shell am start -n com.roblox.client/com.roblox.client.startup.ActivitySplash
-          sleep 20
+          if ! grep -q roblox out/focus1.txt; then
+            $A unroot || true
+            sleep 5
+            $A shell am start -n com.roblox.client/com.roblox.client.startup.ActivitySplash
+            sleep 10
+            $A shell input tap 970 420
+          fi
           for k in 5 10 20 30; do
             sleep $(( k == 5 ? 5 : 10 ))
+            pid=$($A shell "pidof com.roblox.client" | tr -d '\r')
             $A exec-out screencap -p > out/s$k.png 2>/dev/null || true
-            echo "t$k $(cat out/appops.txt | tr '\n' ' ')" >> out/live.txt
+            echo "t$k pid=$pid" >> out/live.txt
           done
           sleep ${{ inputs.settle }}
           $A exec-out screencap -p > out/final.png 2>/dev/null || true
           $A shell "ps -A | grep -i roblox" > out/ps.txt 2>&1
           $A shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' > out/focus.txt 2>&1
-          P=$($A shell "ps -A | grep -m1 com.roblox.client | awk '{print \$2}'" | tr -d '\r')
+          P=$($A shell "pidof com.roblox.client" | tr -d '\r')
           echo "pid=$P" >> out/maps.txt
           $A shell "su 0 grep -c libroblox.so /proc/$P/maps" >> out/maps.txt 2>&1
           $A shell "su 0 cat /proc/$P/maps" > out/mapsfull.txt 2>&1 || true
