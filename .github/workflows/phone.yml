@@ -100,6 +100,7 @@ jobs:
               ${{ inputs.image }} \
               androidboot.redroid_gpu_mode=guest \
               androidboot.redroid_width=1280 androidboot.redroid_height=720 \
+              androidboot.redroid_fps=${{ inputs.fps }} \
               androidboot.redroid_dpi=240 androidboot.use_memfd=${{ inputs.memfd }} \
               androidboot.verifiedbootstate=green androidboot.flash.locked=1 \
               androidboot.vbmeta.device_state=locked androidboot.veritymode=enforcing \
