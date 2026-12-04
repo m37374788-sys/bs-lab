@@ -32,7 +32,7 @@ jobs:
           ls -l /dev/kvm >> out/host.txt 2>&1
           ls /dev/kvm >/dev/null 2>&1 && echo kvm=yes || echo kvm=no
           ok=0
-          for try in 1 2 3; do
+          for try in 1 2 3 4 5 6; do
             docker rm -f redroid >/dev/null 2>&1
             docker run -d --name redroid --privileged \
               -v /dev/binderfs:/dev/binderfs \
