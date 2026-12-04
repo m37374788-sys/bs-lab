@@ -104,8 +104,9 @@ jobs:
               androidboot.verifiedbootstate=green androidboot.flash.locked=1 \
               androidboot.vbmeta.device_state=locked androidboot.veritymode=enforcing \
               >/tmp/run.out 2>/tmp/run.err || { echo "docker run: $(head -3 /tmp/run.err)"; return 1; }
-            for i in $(seq 1 60); do
-              sleep 3
+            # poll as fast as the container answers instead of on a timer
+            local deadline=$((SECONDS + 90))
+            until [ $SECONDS -ge $deadline ]; do
               [ "$(timeout 10 docker exec redroid getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && return 0
               docker inspect -f '{{.State.Running}}' redroid 2>/dev/null | grep -q true || return 1
             done
@@ -121,7 +122,6 @@ jobs:
               docker pull ${{ inputs.image }} >/dev/null 2>&1 || true
               docker image prune -f >/dev/null 2>&1 || true
             fi
-            sleep 5
           done
           exit 1
       - name: connect and prep
@@ -130,30 +130,36 @@ jobs:
           # adbd restarts on 'adb root' and on the key reload below, and the device
           # flips to offline for a few seconds each time: wait it out instead of
           # letting a single 'wait-for-device' kill the job
+          # adb has no timeouts of its own: a connect to a half-open socket parks the
+          # server and every later call queues behind it, so bound every call
+          # adb has no timeouts of its own: a connect to a half-open socket parks the
+          # server and every later call queues behind it, so bound every call
           wait_dev() {
-            # once adbd drops, the server parks the device as offline and a plain
-            # 'adb connect' answers 'already connected', so force a new socket
-            for i in $(seq 1 40); do
-              adb disconnect 127.0.0.1:5555 >/dev/null 2>&1 || true
-              adb connect 127.0.0.1:5555 >/dev/null 2>&1 || true
-              ST="$(timeout 10 adb -s 127.0.0.1:5555 get-state 2>&1 | tr -d '\r')"
-              if [ "$ST" = "device" ] && timeout 10 adb -s 127.0.0.1:5555 shell true >/dev/null 2>&1; then
-                echo "device ok on attempt $i"; return 0
+            local deadline=$((SECONDS + 150)) st
+            until [ $SECONDS -ge $deadline ]; do
+              # wait-for-device blocks until the device is usable; when adbd is down it
+              # returns at once, so the loop spins as fast as the state changes
+              timeout 12 adb -s 127.0.0.1:5555 wait-for-device >/dev/null 2>&1 || true
+              st="$(timeout 8 adb -s 127.0.0.1:5555 get-state 2>/dev/null | tr -d '\r')"
+              if [ "$st" = "device" ] && timeout 8 adb -s 127.0.0.1:5555 shell true >/dev/null 2>&1; then
+                echo "device ok after $((SECONDS - t0))s"; return 0
               fi
-              case $i in 5|10|20) echo "still $ST on attempt $i";; esac
-              sleep 3
+              # a dead adbd leaves the device parked as offline: a fresh server forgets it
+              timeout 5 adb kill-server >/dev/null 2>&1 || true
+              timeout 8 adb connect 127.0.0.1:5555 >/dev/null 2>&1 || true
             done
             echo "::error::device never came back"; return 1
           }
+          t0=$SECONDS
           timeout 30 adb connect 127.0.0.1:5555 || true
           wait_dev
           A="timeout 400 adb -s 127.0.0.1:5555"
           # a user build with ro.debuggable=0 refuses adb root: bound and ignore
           timeout 20 adb -s 127.0.0.1:5555 root || true
           wait_dev
-          for i in $(seq 1 10); do
-            case "$($A shell id 2>/dev/null | tr -d '\r')" in *uid=0*) break;; esac
-            sleep 3
+          local_deadline=$((SECONDS + 40))
+          until [ $SECONDS -ge $local_deadline ]; do
+            case "$(timeout 10 adb -s 127.0.0.1:5555 shell id 2>/dev/null | tr -d '\r')" in *uid=0*) break;; esac
           done
           # /data/local/tmp is 0771: a normal app cannot write there, and libbsmod
           # logs its fault records next to itself
@@ -162,7 +168,7 @@ jobs:
           if [ -n "${{ secrets.ADB_PUB }}" ]; then
             $A shell "mkdir -p /data/misc/adb; printf '%s\n' '${{ secrets.ADB_PUB }}' >> /data/misc/adb/adb_keys; chmod 640 /data/misc/adb/adb_keys"
             $A shell 'setprop service.adb.tcp.port 5555' || true
-            $A shell 'stop adbd; sleep 1; start adbd' || true
+            timeout 30 $A shell 'setprop ctl.restart adbd' || timeout 30 $A shell 'stop adbd; sleep 1; start adbd' || true
             wait_dev
           fi
           $A shell 'svc power stayon true'
@@ -214,11 +220,24 @@ jobs:
             if [ "${{ inputs.probe }}" = "1" ]; then
               $A shell 'nohup sh /data/local/tmp/probe.sh > /data/local/tmp/bt.txt 2>&1 &' || true
             fi
-            sleep 45
+            wait_pid() {
+              local e=$((SECONDS + ${2:-90}))
+              until [ $SECONDS -ge $e ]; do
+                [ -n "$(timeout 5 adb -s 127.0.0.1:5555 shell pidof -s "$1" 2>/dev/null | tr -d '\r')" ] && return 0
+              done
+              return 1
+            }
+            wait_focus() {
+              local e=$((SECONDS + ${1:-90}))
+              until [ $SECONDS -ge $e ]; do
+                timeout 8 adb -s 127.0.0.1:5555 shell dumpsys window 2>/dev/null | grep -q "mCurrentFocus.*$2" && return 0
+              done
+              return 1
+            }
+            wait_pid com.supercell.brawlstars 120
             $A exec-out screencap -p > "$OUT/warm1.png" || true
-            sleep 25
+            wait_focus brawlstars 90
             $A exec-out screencap -p > "$OUT/warm2.png" || true
-            sleep 40
             $A exec-out screencap -p > "$OUT/warm3.png" || true
             $A shell 'dumpsys window | grep -E "mCurrentFocus|mFocusedApp"' > "$OUT/focus.txt" 2>&1 || true
             $A shell 'dumpsys dropbox --print data_app_anr' > "$OUT/anr_warm.txt" 2>&1 || true
@@ -231,13 +250,13 @@ jobs:
           A="timeout 400 adb -s 127.0.0.1:5555"
           # Promon kills the app if adbd stays root: drop it before anything starts
           $A unroot || true
-          sleep 5
           # unroot restarts adbd: wait for a live device, then for the shell to stop
           # being root. an empty reply during the restart must not count as "not root"
-          for i in $(seq 1 30); do
-            adb connect 127.0.0.1:5555 >/dev/null 2>&1 || true
+          dl=$((SECONDS + 90))
+          until [ $SECONDS -ge $dl ]; do
+            timeout 12 adb -s 127.0.0.1:5555 wait-for-device >/dev/null 2>&1 || true
             IDV="$(timeout 10 adb -s 127.0.0.1:5555 shell id 2>/dev/null | tr -d '\r')"
-            case "$IDV" in *uid=0*) sleep 2;; "") sleep 3;; *) break;; esac
+            case "$IDV" in *uid=0*|"") timeout 5 adb kill-server >/dev/null 2>&1 || true; timeout 8 adb connect 127.0.0.1:5555 >/dev/null 2>&1 || true;; *) break;; esac
           done
           if [ "${{ inputs.game }}" = "1" ]; then COMP=com.supercell.brawlstars/com.supercell.brawlstars.GameApp
           elif [ "${{ inputs.client }}" = "1" ]; then COMP=com.remote.control/.MainActivity
@@ -245,7 +264,6 @@ jobs:
           $A push remote/agent/agent.jar /data/local/tmp/bsagent.jar >/dev/null
           $A shell 'chmod 644 /data/local/tmp/bsagent.jar'
           $A shell 'nohup env CLASSPATH=/data/local/tmp/bsagent.jar app_process / com.bsmod.remote.Agent bsagent ${{ inputs.bitrate }} ${{ inputs.audio }} '"$COMP"' ${{ inputs.h264 == '1' && '0' || '1' }} ${{ inputs.jq }} ${{ inputs.fps }} >/data/local/tmp/agent.log 2>&1 &'
-          sleep 2
           $A shell 'ps -A | grep -c app_process; cat /data/local/tmp/agent.log'
           $A forward tcp:5000 localabstract:bsagent
       - name: tunnel
@@ -262,9 +280,9 @@ jobs:
                 -N -R 0.0.0.0:$VM:127.0.0.1:5000 -R 0.0.0.0:$ADB:127.0.0.1:5555 tunnel@weak-elm.boxd.sh; then
               echo "tunnel closed"; break
             fi
-            echo "tunnel retry $i"; sleep 3
+            echo "tunnel retry $i"; timeout 3 tail -f /dev/null || true
           done &
-          sleep 12
+          timeout 12 tail -f /dev/null || true
           echo "### Телефон готов" >> $GITHUB_STEP_SUMMARY
           echo "Подключение: **weak-elm.boxd.sh:$PUB** слот $PORT" >> $GITHUB_STEP_SUMMARY
       - name: client shots
@@ -272,13 +290,20 @@ jobs:
         run: |
           A="timeout 300 adb -s 127.0.0.1:5555"
           OUT="$GITHUB_WORKSPACE/out"; mkdir -p "$OUT"
-          sleep 6
+          # tail -f /dev/null is a settle delay without spawning sleep; the real waits
+          # below block on the device state instead of on a clock
+          settle() { timeout "$1" tail -f /dev/null || true; }
+          for i in $(seq 1 30); do
+            timeout 8 $A shell dumpsys window 2>/dev/null | grep -q "mCurrentFocus.*remote.control" && break
+          done
           $A exec-out screencap -p > "$OUT/app1.png" || true
           $A shell 'input swipe 540 1500 540 400 300' || true
-          sleep 2
+          settle 1
           $A exec-out screencap -p > "$OUT/app2.png" || true
           $A shell 'input keyevent KEYCODE_HOME' || true
-          sleep 3
+          until [ $SECONDS -ge 20 ]; do
+            timeout 8 $A shell dumpsys window 2>/dev/null | grep -q "mCurrentFocus.*launcher" && break
+          done
           $A exec-out screencap -p > "$OUT/app3.png" || true
           $A shell 'am start -n com.remote.control/.MainActivity' || true
           $A shell 'dumpsys window | grep -E "mCurrentFocus"' > "$OUT/appfocus.txt" 2>&1 || true
@@ -289,7 +314,7 @@ jobs:
           if [ "${{ inputs.game }}" = "1" ]; then COMP=com.supercell.brawlstars/com.supercell.brawlstars.GameApp; else COMP=com.android.launcher3/.uioverrides.QuickstepLauncher; fi
           END=$(( $(date +%s) + ${{ inputs.minutes }} * 60 ))
           while [ "$(date +%s)" -lt "$END" ]; do
-            sleep 30
+            timeout 30 tail -f /dev/null || true
             if ! $A shell 'pidof app_process' >/dev/null 2>&1; then
               echo "agent died, restarting"
               $A shell 'nohup env CLASSPATH=/data/local/tmp/bsagent.jar app_process / com.bsmod.remote.Agent bsagent ${{ inputs.bitrate }} ${{ inputs.audio }} '"$COMP"' ${{ inputs.h264 == '1' && '0' || '1' }} ${{ inputs.jq }} ${{ inputs.fps }} >>/data/local/tmp/agent.log 2>&1 &' || true
@@ -307,11 +332,12 @@ jobs:
           $A shell 'dumpsys dropbox --print data_app_anr' > out/anr.txt 2>&1 || true
           $A shell 'ps -A -o PID,%CPU,RSS,NAME | grep -iE brawl' > out/ps2.txt 2>&1 || true
           $A root >/dev/null 2>&1 || true
-          sleep 4
-          adb connect 127.0.0.1:5555 >/dev/null 2>&1 || true
-          for i in $(seq 1 20); do
-            case "$($A shell id 2>/dev/null | tr -d '\r')" in *uid=0*) break;; esac
-            sleep 2
+          dl=$((SECONDS + 40))
+          until [ $SECONDS -ge $dl ]; do
+            timeout 12 adb -s 127.0.0.1:5555 wait-for-device >/dev/null 2>&1 || true
+            case "$(timeout 10 adb -s 127.0.0.1:5555 shell id 2>/dev/null | tr -d '\r')" in *uid=0*) break;; esac
+            timeout 5 adb kill-server >/dev/null 2>&1 || true
+            timeout 8 adb connect 127.0.0.1:5555 >/dev/null 2>&1 || true
           done
           # libbsmod's own records and maps: 0600 as the app uid, so root reads them
           $A shell 'ls -l /data/local/tmp/pfx' > out/pfx.txt 2>&1 || true
