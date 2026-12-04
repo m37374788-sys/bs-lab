@@ -37,8 +37,13 @@ jobs:
             sleep 4
             s=$(timeout 10 docker exec redroid getprop sys.boot_completed 2>/dev/null | tr -d '\r')
             [ "$s" = "1" ] && break
+            docker ps -a --format '{{.Status}}' | head -2
           done
-          [ "$(timeout 10 docker exec redroid getprop sys.boot_completed | tr -d '\r')" = "1" ] || exit 1
+          if [ "$(timeout 10 docker exec redroid getprop sys.boot_completed | tr -d '\r')" != "1" ]; then
+            docker ps -a
+            docker logs --tail 40 redroid 2>&1 | tail -40
+            exit 1
+          fi
       - name: run
         run: |
           A="timeout 400 adb -s 127.0.0.1:5555"
