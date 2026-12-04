@@ -29,6 +29,9 @@ on:
       image:
         description: "redroid image tag"
         default: "redroid/redroid:14.0.0-latest"
+      client:
+        description: "1 = install and screenshot the control app"
+        default: "0"
       profile:
         description: "spoof profile: xiaomi or pixel8"
         default: "xiaomi"
@@ -199,6 +202,22 @@ jobs:
           sleep 12
           echo "### Телефон готов" >> $GITHUB_STEP_SUMMARY
           echo "Подключение: **weak-elm.boxd.sh:$PUB** слот $PORT" >> $GITHUB_STEP_SUMMARY
+      - name: client check
+        if: inputs.client == '1'
+        run: |
+          A="timeout 300 adb -s 127.0.0.1:5555"
+          OUT="$GITHUB_WORKSPACE/out"; mkdir -p "$OUT"
+          $A install -r -g https://dl.weak-elm.boxd.sh/bsremote-arm64-v8a.apk 2>&1 | tail -2 || \
+            { curl -sfLO https://dl.weak-elm.boxd.sh/bsremote-arm64-v8a.apk; \
+              $A install -r -g bsremote-arm64-v8a.apk 2>&1 | tail -2 || true; }
+          $A shell 'am start -n com.remote.control/.MainActivity' || true
+          sleep 6
+          $A exec-out screencap -p > "$OUT/app1.png" || true
+          $A shell 'input swipe 540 1500 540 400 300' || true
+          sleep 2
+          $A exec-out screencap -p > "$OUT/app2.png" || true
+          $A shell 'dumpsys window | grep -E "mCurrentFocus"' > "$OUT/appfocus.txt" 2>&1 || true
+          $A logcat -d -v brief -s AndroidRuntime:E BSagent:V > "$OUT/applog.txt" 2>&1 || true
       - name: start game and keep alive
         run: |
           A="timeout 400 adb -s 127.0.0.1:5555"
