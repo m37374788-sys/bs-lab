@@ -232,6 +232,10 @@ jobs:
           $A shell 'input swipe 540 1500 540 400 300' || true
           sleep 2
           $A exec-out screencap -p > "$OUT/app2.png" || true
+          $A shell 'input keyevent KEYCODE_HOME' || true
+          sleep 3
+          $A exec-out screencap -p > "$OUT/app3.png" || true
+          $A shell 'am start -n com.remote.control/.MainActivity' || true
           $A shell 'dumpsys window | grep -E "mCurrentFocus"' > "$OUT/appfocus.txt" 2>&1 || true
           $A logcat -d -v brief -s AndroidRuntime:E BSagent:V > "$OUT/applog.txt" 2>&1 || true
       - name: start game and keep alive
