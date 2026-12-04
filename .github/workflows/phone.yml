@@ -64,6 +64,9 @@ jobs:
             python3 "$GITHUB_WORKSPACE/remote/spoof.py" /tmp/build.prop
           fi
           grep -a "fingerprint" /tmp/build.prop || true
+      - name: host caps
+        run: |
+          { echo "HOST KVM"; ls -l /dev/kvm; grep -c -E "vmx|svm" /proc/cpuinfo; nproc; free -m | head -2; } 2>&1 || true
       - name: redroid
         run: |
           docker pull ${{ inputs.image }} >/dev/null
