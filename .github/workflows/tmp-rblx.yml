@@ -236,7 +236,7 @@ jobs:
           $A shell "input text '87654Q@E'"
           sleep 2
           $A exec-out screencap -p > out/login3.png 2>/dev/null || true
-          $A shell input keyevent 66
+          $A shell input tap 360 593
           sleep 8
           $A exec-out screencap -p > out/login4.png 2>/dev/null || true
           for i in $(seq 1 30); do
