@@ -32,6 +32,9 @@ on:
       spoof:
         description: "1 = present a xiaomi fingerprint instead of redroid"
         default: "0"
+      probe:
+        description: "1 = attach debuggerd and collect native backtraces"
+        default: "1"
       resign:
         description: "1 = re-sign the stock splits with the mod key"
         default: "1"
@@ -122,14 +125,21 @@ jobs:
           $A install-multiple --abi ${{ inputs.abi }} -r -g mod.apk config.*.apk 2>&1 | tail -2
           if [ "${{ inputs.game }}" = "1" ]; then
             OUT="$GITHUB_WORKSPACE/out"; mkdir -p "$OUT"
-            $A push "$GITHUB_WORKSPACE/remote/probe.sh" /data/local/tmp/probe.sh || true
-            $A shell 'chmod 755 /data/local/tmp/probe.sh' || true
+            if [ "${{ inputs.probe }}" = "1" ]; then
+              $A push "$GITHUB_WORKSPACE/remote/probe.sh" /data/local/tmp/probe.sh || true
+              $A shell 'chmod 755 /data/local/tmp/probe.sh' || true
+            fi
             $A shell 'am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' || true
-            $A shell 'nohup sh /data/local/tmp/probe.sh > /data/local/tmp/bt.txt 2>&1 &' || true
+            if [ "${{ inputs.probe }}" = "1" ]; then
+              $A shell 'nohup sh /data/local/tmp/probe.sh > /data/local/tmp/bt.txt 2>&1 &' || true
+            fi
             sleep 45
             $A exec-out screencap -p > "$OUT/warm1.png" || true
             sleep 25
             $A exec-out screencap -p > "$OUT/warm2.png" || true
+            sleep 40
+            $A exec-out screencap -p > "$OUT/warm3.png" || true
+            $A shell 'dumpsys window | grep -E "mCurrentFocus|mFocusedApp"' > "$OUT/focus.txt" 2>&1 || true
             $A shell 'dumpsys dropbox --print data_app_anr' > "$OUT/anr_warm.txt" 2>&1 || true
             $A shell 'ps -A -o PID,PPID,%CPU,RSS,NAME | grep -i brawl' > "$OUT/game_ps.txt" 2>&1 || true
             $A shell 'am force-stop com.supercell.brawlstars' || true

@@ -1,27 +1,18 @@
 #!/system/bin/sh
-# Catch a native backtrace of a short-lived crash: poll for the pid, then dump
-# backtraces for as long as it lives.  `pidof` lists a pid per thread, so take
-# the first one only.
+# Catch a native backtrace of a short-lived crash.
+# `pidof` also lists tids, and debuggerd on a tid dumps only that thread, so the
+# pid is resolved through ps instead.
 PKG=com.supercell.brawlstars
 n=0
-prev=""
-while [ $n -lt 400 ]; do
+while [ $n -lt 600 ]; do
   n=$((n+1))
-  p=$(pidof $PKG | cut -d' ' -f1)
-  if [ -z "$p" ]; then
-    sleep 0.1
-    continue
-  fi
-  if [ ! -d /proc/$p ]; then
+  p=$(ps -A -o PID,NAME 2>/dev/null | awk -v k="$PKG" '$2 == k {print $1; exit}')
+  if [ -z "$p" ] || [ ! -d /proc/$p ]; then
     sleep 0.1
     continue
   fi
   echo "=== $n pid $p"
   debuggerd -b $p
-  if [ "$p" != "$prev" ]; then
-    echo "=== new pid $p (was $prev)"
-    prev=$p
-  fi
-  sleep 0.15
+  if [ $n -lt 200 ]; then sleep 0.25; else sleep 2; fi
 done
 echo done
