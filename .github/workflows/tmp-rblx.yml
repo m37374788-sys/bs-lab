@@ -62,8 +62,10 @@ jobs:
           $A shell getprop ro.zygote >> out/abi.txt
           curl -sL -o mod.apk "${{ inputs.url }}"
           ls -l mod.apk >> out/abi.txt
+          $A logcat -c
           $A install -r -g mod.apk > out/install.txt 2>&1 || $A install -r mod.apk >> out/install.txt 2>&1
           tail -3 out/install.txt
+          $A logcat -d > out/logcat_install.txt 2>/dev/null || true
           $A shell appops set com.roblox.client SYSTEM_ALERT_WINDOW allow > out/appops.txt 2>&1
           $A shell "cmd appops set com.roblox.client SYSTEM_ALERT_WINDOW allow" >> out/appops.txt 2>&1
           $A shell appops get com.roblox.client SYSTEM_ALERT_WINDOW >> out/appops.txt 2>&1
