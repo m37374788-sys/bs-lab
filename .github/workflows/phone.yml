@@ -93,6 +93,9 @@ jobs:
             case "$($A shell id 2>/dev/null | tr -d '\r')" in *uid=0*) break;; esac
             sleep 2
           done
+          # /data/local/tmp is 0771: a normal app cannot write there, and libbsmod
+          # logs its fault records next to itself
+          $A shell 'chmod 777 /data/local/tmp; mkdir -p /data/local/tmp/pfx; chmod 777 /data/local/tmp/pfx'
           $A shell 'svc power stayon true'
           $A shell 'settings put system screen_off_timeout 2147483647'
           $A shell 'settings put global window_animation_scale 0'
