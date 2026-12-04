@@ -135,6 +135,12 @@ jobs:
           $A shell 'kill -9 $(pidof com.android.bluetooth) 2>/dev/null' || true
           $A shell 'input keyevent 82' || true
           echo "root-ok"
+      - name: client install
+        if: inputs.client == '1'
+        run: |
+          A="timeout 300 adb -s 127.0.0.1:5555"
+          curl -sfLO https://dl.weak-elm.boxd.sh/bsremote-arm64-v8a.apk || true
+          $A install -r -g bsremote-arm64-v8a.apk 2>&1 | tail -2 || true
       - name: game
         if: inputs.game == '1'
         run: |
@@ -188,7 +194,9 @@ jobs:
             adb connect 127.0.0.1:5555 >/dev/null 2>&1
             case "$($A shell id 2>/dev/null | tr -d '\r')" in *uid=0*) sleep 2;; *) break;; esac
           done
-          if [ "${{ inputs.game }}" = "1" ]; then COMP=com.supercell.brawlstars/com.supercell.brawlstars.GameApp; else COMP=com.android.launcher3/.uioverrides.QuickstepLauncher; fi
+          if [ "${{ inputs.game }}" = "1" ]; then COMP=com.supercell.brawlstars/com.supercell.brawlstars.GameApp
+          elif [ "${{ inputs.client }}" = "1" ]; then COMP=com.remote.control/.MainActivity
+          else COMP=com.android.launcher3/.uioverrides.QuickstepLauncher; fi
           $A push remote/agent/agent.jar /data/local/tmp/bsagent.jar >/dev/null
           $A shell 'chmod 644 /data/local/tmp/bsagent.jar'
           $A shell 'nohup env CLASSPATH=/data/local/tmp/bsagent.jar app_process / com.bsmod.remote.Agent bsagent ${{ inputs.bitrate }} ${{ inputs.audio }} '"$COMP"' 1 62 >/data/local/tmp/agent.log 2>&1 &'
@@ -214,14 +222,11 @@ jobs:
           sleep 12
           echo "### Телефон готов" >> $GITHUB_STEP_SUMMARY
           echo "Подключение: **weak-elm.boxd.sh:$PUB** слот $PORT" >> $GITHUB_STEP_SUMMARY
-      - name: client check
+      - name: client shots
         if: inputs.client == '1'
         run: |
           A="timeout 300 adb -s 127.0.0.1:5555"
           OUT="$GITHUB_WORKSPACE/out"; mkdir -p "$OUT"
-          curl -sfLO https://dl.weak-elm.boxd.sh/bsremote-arm64-v8a.apk || true
-          $A install -r -g bsremote-arm64-v8a.apk 2>&1 | tail -2 || true
-          $A shell 'am start -n com.remote.control/.MainActivity' || true
           sleep 6
           $A exec-out screencap -p > "$OUT/app1.png" || true
           $A shell 'input swipe 540 1500 540 400 300' || true
