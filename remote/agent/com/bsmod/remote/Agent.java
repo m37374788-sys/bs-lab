@@ -637,6 +637,7 @@ public class Agent {
         volatile long lastFrameAt;
 
         void nudge() {
+            if (vd == null) return;
             try {
                 android.view.Surface s = jpeg ? reader.getSurface() : null;
                 if (jpeg) {
