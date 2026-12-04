@@ -34,6 +34,7 @@ public class VideoDecoder {
     MediaCodec codec;
     byte[] sps, pps;
     boolean configured;
+    boolean releaseOnCsd = true;
     volatile boolean running = true;
     Stats stats;
     long lastPts;
@@ -225,6 +226,10 @@ public class VideoDecoder {
             else if (t == 8) pps = nal;
         }
         if (sps != null && pps != null) {
+            if (configured && releaseOnCsd) {
+                release();
+                configured = false;
+            }
             if (!configured) configure();
         }
     }

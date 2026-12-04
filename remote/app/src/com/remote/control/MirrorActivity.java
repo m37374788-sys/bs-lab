@@ -74,13 +74,7 @@ public class MirrorActivity extends Activity {
             getWindow().getAttributes().layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         }
-        getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                        | View.SYSTEM_UI_FLAG_FULLSCREEN
-                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                        | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        immersive();
         setupUi();
         panel(false);
 
@@ -93,6 +87,22 @@ public class MirrorActivity extends Activity {
         status.setText("0 fps");
         showBanner("Соединяемся с " + host + ":" + port + " …", true);
         new Thread(() -> run(host, port), "net").start();
+    }
+
+    void immersive() {
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        | View.SYSTEM_UI_FLAG_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean has) {
+        super.onWindowFocusChanged(has);
+        if (has) immersive();
     }
 
     void setupUi() {
@@ -463,9 +473,18 @@ public class MirrorActivity extends Activity {
                         if ((flags & 4) != 0) {
                             Bitmap b = BitmapFactory.decodeByteArray(data, 0, data.length);
                             if (b != null) view.push(b);
-                        } else if ((flags & 2) != 0) {
-                            csd = data;
-                            if (video != null) video.feed(data, flags);
+                        } else if ((flags & 2) != 0 && data.length > 4) {
+                            int nw = (data[0] & 0xFF) | (data[1] & 0xFF) << 8;
+                            int nh = (data[2] & 0xFF) | (data[3] & 0xFF) << 8;
+                            if (nw > 0 && nh > 0) {
+                                streamW = nw;
+                                streamH = nh;
+                                surface.setStream(nw, nh);
+                                view.setStream(nw, nh);
+                                if (video != null) video.setSize(nw, nh);
+                            }
+                            csd = java.util.Arrays.copyOfRange(data, 4, data.length);
+                            if (video != null) video.feed(csd, 2);
                         } else if (video != null) {
                             video.feed(data, flags);
                         }
@@ -559,7 +578,7 @@ public class MirrorActivity extends Activity {
         if (h264 && surface.getWidth() > 0) {
             // the surface is already aspect fit, so it is the video rect
             float s = (float) surface.getWidth() / streamW;
-            return new float[]{surface.getLeft(), surface.getTop(), s};
+            return new float[]{surface.getX(), surface.getY(), s};
         }
         float s = Math.min((float) w / streamW, (float) h / streamH);
         return new float[]{(w - streamW * s) / 2f, (h - streamH * s) / 2f, s};

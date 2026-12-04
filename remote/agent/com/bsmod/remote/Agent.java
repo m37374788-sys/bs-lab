@@ -293,7 +293,8 @@ public class Agent {
     /* ---------------- video ---------------- */
 
     static class Encoder implements Runnable {
-        MediaCodec codec;
+        volatile MediaCodec codec;
+        int encW = W, encH = H;
         Thread th;
         volatile boolean run = true;
         volatile boolean wantCsd;
@@ -310,13 +311,62 @@ public class Agent {
         static final int[] PRESET_BPS = {150_000, 400_000, 800_000, 1_500_000, 3_000_000, 6_000_000};
 
         void setQuality(int preset, int q) {
-            outH = (preset >= 0 && preset < PRESET_H.length) ? PRESET_H[preset] : 0;
+            int h = (preset >= 0 && preset < PRESET_H.length) ? PRESET_H[preset] : 0;
             jq = Math.max(30, Math.min(95, q));
             if (!jpeg) {
                 int p = (preset >= 0 && preset < PRESET_BPS.length) ? PRESET_BPS[preset] : 3_000_000;
                 setBitrate((int) (p * (fps / 30.0) * (jq / 62.0)));
+                if (h != outH) {
+                    outH = h;
+                    restart(h);
+                }
+            } else {
+                outH = h;
             }
             log("quality " + outH + "p jq " + jq);
+        }
+
+        void csdOut() {
+            byte[] c = csd;
+            if (c == null) return;
+            ByteBuffer b = ByteBuffer.allocate(4 + c.length).order(ByteOrder.LITTLE_ENDIAN);
+            b.putShort((short) encW).putShort((short) encH).put(c);
+            video(2, b.array());
+        }
+
+        /** re-encode at another height; the display keeps its layout and scales */
+        synchronized void restart(int h) {
+            if (vd == null || codec == null) return;
+            int nh = h > 0 ? h : H;
+            int nw = Math.max(2, (Math.round(W * (nh / (float) H)) + 1) & ~1);
+            if (nw == encW && nh == encH) return;
+            log("resize " + nw + "x" + nh);
+            try {
+                vd.setSurface(null);
+                MediaCodec old = codec;
+                codec = null;
+                try { old.stop(); } catch (Throwable ignored) { }
+                old.release();
+                MediaFormat f = MediaFormat.createVideoFormat("video/avc", nw, nh);
+                f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
+                f.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
+                f.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
+                f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
+                f.setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline);
+                f.setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel41);
+                MediaCodec c = MediaCodec.createEncoderByType("video/avc");
+                c.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+                android.view.Surface in = c.createInputSurface();
+                c.start();
+                encW = nw;
+                encH = nh;
+                csd = null;
+                inSurface = in;
+                codec = c;
+                vd.setSurface(in);
+            } catch (Throwable t) {
+                log("resize " + t);
+            }
         }
 
         void start() throws Exception {
@@ -500,8 +550,10 @@ public class Agent {
         void idleWatch() {
             new Thread(() -> {
                 while (run) {
-                    try { Thread.sleep(700); } catch (InterruptedException e) { return; }
-                    if (System.currentTimeMillis() - lastFrameAt > 900) nudge();
+                    // a static screen must still produce a couple of frames a second,
+                    // otherwise the client shows a frozen picture and 0 fps
+                    try { Thread.sleep(300); } catch (InterruptedException e) { return; }
+                    if (System.currentTimeMillis() - lastFrameAt > 320) nudge();
                 }
             }, "nudge").start();
         }
@@ -532,15 +584,16 @@ public class Agent {
             MediaCodec.BufferInfo bi = new MediaCodec.BufferInfo();
             int n = 0;
             while (run) {
+                MediaCodec c = codec;
                 try {
-                    int idx = codec.dequeueOutputBuffer(bi, 10000);
+                    int idx = c.dequeueOutputBuffer(bi, 10000);
                     if (idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                         wantCsd = true;
                         continue;
                     }
                     if (idx < 0) continue;
                     lastFrameAt = System.currentTimeMillis();
-                    ByteBuffer buf = codec.getOutputBuffer(idx);
+                    ByteBuffer buf = c.getOutputBuffer(idx);
                     byte[] data = new byte[bi.size];
                     buf.position(bi.offset);
                     buf.get(data);
@@ -550,14 +603,16 @@ public class Agent {
                     if (data.length > 0) {
                         // a client may attach after the config buffer went out, and a
                         // decoder that never sees SPS/PPS waits forever: repeat it
-                        if (key && !cfg && csd != null) video(2, csd);
+                        if (key && !cfg && csd != null) csdOut();
                         video(cfg ? 3 : (key ? 1 : 0), data);
                         if (++n % 60 == 0) log("frames " + n);
                     }
-                    codec.releaseOutputBuffer(idx, false);
+                    c.releaseOutputBuffer(idx, false);
                 } catch (Throwable t) {
-                    if (run) log("venc " + t);
-                    break;
+                    if (!run) break;
+                    // a codec swap mid-flight is expected, keep the loop alive
+                    if (!(t instanceof IllegalStateException)) log("venc " + t);
+                    try { Thread.sleep(10); } catch (InterruptedException e) { break; }
                 }
             }
         }
