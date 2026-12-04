@@ -222,14 +222,14 @@ jobs:
         run: |
           set -e
           PORT=${{ inputs.slot }}
-          if [ "$PORT" = "2" ]; then VM=16001; PUB=56164; else VM=16000; PUB=42118; fi
+          if [ "$PORT" = "2" ]; then VM=16001; PUB=56164; ADB=16003; else VM=16000; PUB=42118; ADB=16002; fi
           mkdir -p ~/.ssh
           printf '%s\n' "${{ secrets.SSH_KEY }}" > ~/.ssh/id_tun
           chmod 600 ~/.ssh/id_tun
           for i in $(seq 1 30); do
             if ssh -i ~/.ssh/id_tun -p 56115 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
                 -o ExitOnForwardFailure=yes -o ServerAliveInterval=20 -o ServerAliveCountMax=3 \
-                -N -R 0.0.0.0:$VM:127.0.0.1:5000 tunnel@weak-elm.boxd.sh; then
+                -N -R 0.0.0.0:$VM:127.0.0.1:5000 -R 0.0.0.0:$ADB:127.0.0.1:5555 tunnel@weak-elm.boxd.sh; then
               echo "tunnel closed"; break
             fi
             echo "tunnel retry $i"; sleep 3
