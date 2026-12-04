@@ -102,7 +102,7 @@ jobs:
           # the container occasionally dies during boot (exit 129): start over
           for attempt in $(seq 1 8); do
             if boot; then echo "booted on attempt $attempt"; exit 0; fi
-            echo "boot attempt $attempt failed: $(docker inspect -f '{{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}}' redroid 2>&1)"
+            echo "boot attempt $attempt failed: $(docker inspect -f '{{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} err={{.State.Error}}' redroid 2>&1)"
             docker logs redroid 2>&1 | tail -12
             # a half-downloaded image also dies instantly and silently
             if [ $((attempt % 2)) = 0 ]; then
