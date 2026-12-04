@@ -55,7 +55,7 @@ import java.util.concurrent.locks.ReentrantLock;
 public class Agent {
 
     static final int T_HELLO = 0x48, T_VIDEO = 1, T_AUDIO = 2, T_LOG = 3, T_AUDOFF = 4;
-    static final int C_POINTER = 1, C_KEY = 2, C_TEXT = 3, C_SCROLL = 4, C_BITRATE = 5, C_PING = 9;
+    static final int C_POINTER = 1, C_KEY = 2, C_TEXT = 3, C_SCROLL = 4, C_BITRATE = 5, C_QUALITY = 6, C_PING = 9;
 
     static final int W = 1280, H = 720, DPI = 240;
     static final int FPS = 30;
@@ -170,6 +170,14 @@ public class Agent {
                         bitrate = v;
                         if (enc != null) enc.setBitrate(v);
                     }
+                    break;
+                }
+                case C_QUALITY: {
+                    // [preset 0..5][jpeg quality 30..95] - the stream is scaled on
+                    // the device so small frames also cost less to decode
+                    int preset = b.getInt();
+                    int q = b.getInt();
+                    if (enc != null) enc.setQuality(preset, q);
                     break;
                 }
                 case C_PING: sendFrame(T_LOG, 0, "pong".getBytes()); break;
@@ -290,6 +298,16 @@ public class Agent {
         volatile boolean wantCsd;
 
         ImageReader reader;
+
+        static final int[] PRESET_H = {144, 240, 360, 480, 720, 1080};
+        volatile int outH;
+        volatile int jq = 60;
+
+        void setQuality(int preset, int q) {
+            outH = (preset >= 0 && preset < PRESET_H.length) ? PRESET_H[preset] : 0;
+            jq = Math.max(30, Math.min(95, q));
+            log("quality " + outH + "p jq " + jq);
+        }
 
         void start() throws Exception {
             if (jpeg) {
@@ -456,7 +474,7 @@ public class Agent {
                     return;
                 }
                 lastSent = now;
-                byte[] jpg = Jpeg.encode(img, quality);
+                byte[] jpg = Jpeg.encode(img, jq, outH);
                 if (imgCount++ % 30 == 0) log("jpeg frame " + imgCount + " " + jpg.length);
                 if (jpg != null && jpg.length > 0) video(4, jpg);
             } catch (Throwable t) {
@@ -600,7 +618,7 @@ public class Agent {
     /* ---------------- jpeg ---------------- */
 
     static class Jpeg {
-        static byte[] encode(Image img, int q) throws Exception {
+        static byte[] encode(Image img, int q, int outH) throws Exception {
             int w = img.getWidth(), h = img.getHeight();
             if (img.getFormat() == android.graphics.PixelFormat.RGBA_8888) {
                 Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
@@ -614,6 +632,14 @@ public class Agent {
                         buf.position(r * row);
                         buf.get(px, 0, w * 4);
                         b.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(px));
+                    }
+                }
+                if (outH > 0 && outH < h) {
+                    int nw = Math.max(2, Math.round(w * (outH / (float) h)) & ~1);
+                    Bitmap s = Bitmap.createScaledBitmap(b, nw, outH, true);
+                    if (s != b) {
+                        b.recycle();
+                        b = s;
                     }
                 }
                 java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream(1 << 16);

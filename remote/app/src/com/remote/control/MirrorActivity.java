@@ -9,8 +9,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.content.pm.ActivityInfo;
 import android.os.Bundle;
 import android.os.Handler;
-import android.util.Log;
 import android.os.Looper;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -21,19 +21,26 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.SeekBar;
 import android.widget.TextView;
 
 public class MirrorActivity extends Activity {
 
+    static final String[] QLABEL = {"144p", "240p", "360p", "480p", "720p", "1080p"};
+
     FrameLayout root;
     VideoView view;
+    LinearLayout chip;
     TextView status;
     View dot;
     TextView log;
-    LinearLayout bar;
+    LinearLayout panel;
+    LinearLayout qrow;
     LinearLayout bannerBox;
     TextView banner;
     ProgressBar spinner;
+    TextView jqLabel;
+    SeekBar jqBar;
     Net net;
     VideoDecoder video;
     Renderer renderer;
@@ -43,13 +50,12 @@ public class MirrorActivity extends Activity {
 
     int streamW = 1280, streamH = 720;
     volatile boolean ready;
-    /** set in onDestroy so the reconnect loop stops */
     volatile boolean dead;
-    /** consecutive failed connects, drives the backoff */
     int attempt;
-    /** true when injected events should be echoed back to the agent */
-    boolean forwardInjected;
     boolean audioWanted;
+    boolean panelOpen;
+    int qSel = 4;
+    int jq = 70;
     long frames;
     long lastFpsAt;
     double fps;
@@ -61,7 +67,10 @@ public class MirrorActivity extends Activity {
         ui.statusBar(getWindow(), false);
         renderer = new Renderer();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        // the whole point is the picture: keep the system bars out of the way
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            getWindow().getAttributes().layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                         | View.SYSTEM_UI_FLAG_FULLSCREEN
@@ -70,15 +79,17 @@ public class MirrorActivity extends Activity {
                         | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                         | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         setupUi();
+        panel(false);
 
         String host = getIntent().getStringExtra("host");
         int port = getIntent().getIntExtra("port", 0);
-        int br = getIntent().getIntExtra("br", 4_000_000);
         audioWanted = getIntent().getBooleanExtra("audio", true);
+        qSel = getIntent().getIntExtra("q", 4);
+        jq = getIntent().getIntExtra("jq", 70);
 
-        status.setText("Подключение");
+        status.setText("0 fps");
         showBanner("Соединяемся с " + host + ":" + port + " …", true);
-        new Thread(() -> run(host, port, br), "net").start();
+        new Thread(() -> run(host, port), "net").start();
     }
 
     void setupUi() {
@@ -86,33 +97,37 @@ public class MirrorActivity extends Activity {
         root.setBackgroundColor(Color.BLACK);
 
         view = new VideoView(this);
+        view.setOnTouchListener((v, e) -> {
+            touch(e);
+            return true;
+        });
         root.addView(view, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // live indicator, top left
-        LinearLayout chip = new LinearLayout(this);
+        // live indicator: a dot and the frame rate, nothing else
+        chip = new LinearLayout(this);
         chip.setOrientation(LinearLayout.HORIZONTAL);
         chip.setGravity(Gravity.CENTER_VERTICAL);
-        chip.setPadding(ui.dp(12), ui.dp(7), ui.dp(14), ui.dp(7));
+        chip.setPadding(ui.dp(13), ui.dp(8), ui.dp(15), ui.dp(8));
         chip.setBackground(Ui.round(ui.dp(20), 0xB3000000));
+        chip.setElevation(ui.dp(4));
 
         dot = new View(this);
         GradientDrawable circle = new GradientDrawable();
         circle.setShape(GradientDrawable.OVAL);
         circle.setColor(Ui.WARN);
         dot.setBackground(circle);
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(ui.dp(8), ui.dp(8));
-        dlp.rightMargin = ui.dp(8);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(ui.dp(9), ui.dp(9));
+        dlp.rightMargin = ui.dp(9);
         chip.addView(dot, dlp);
 
-        status = ui.text("", 12, Color.WHITE);
+        status = ui.text("0 fps", 13, Color.WHITE);
         status.setTypeface(Typeface.DEFAULT_BOLD);
         chip.addView(status);
-        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.gravity = Gravity.TOP | Gravity.START;
-        clp.setMargins(ui.dp(12), ui.dp(14), 0, 0);
+
+        FrameLayout.LayoutParams clp = chipParams(ui.dp(12), ui.dp(14));
         root.addView(chip, clp);
+        chip.setOnTouchListener(this::chipTouch);
 
         // reconnect banner, centered
         bannerBox = new LinearLayout(this);
@@ -133,7 +148,6 @@ public class MirrorActivity extends Activity {
         banner.setLineSpacing(ui.dp(2), 1f);
         banner.setMinWidth(ui.dp(260));
         banner.setMaxWidth(ui.dp(260));
-        banner.setLineSpacing(ui.dp(2), 1f);
         bannerBox.addView(banner);
 
         FrameLayout.LayoutParams blp2 = new FrameLayout.LayoutParams(
@@ -143,42 +157,201 @@ public class MirrorActivity extends Activity {
         blp2.rightMargin = ui.dp(24);
         root.addView(bannerBox, blp2);
 
-        // log console, above the bar
+        // log console, above the panel
         log = ui.text("", 10, 0xFFB0FFB0);
         log.setBackgroundColor(0x99000000);
         log.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8));
         log.setVisibility(View.GONE);
         FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(200));
+                ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(160));
         llp.gravity = Gravity.BOTTOM;
-        llp.bottomMargin = ui.dp(96);
+        llp.bottomMargin = ui.dp(170);
         root.addView(log, llp);
 
-        // control bar: a translucent pill
-        bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(ui.dp(7), ui.dp(7), ui.dp(7), ui.dp(7));
-        bar.setBackground(Ui.round(ui.dp(26), 0xCC000000));
-        bar.setElevation(ui.dp(6));
-        bar.addView(icon("←", () -> sendKey(KeyEvent.KEYCODE_BACK)));
-        bar.addView(icon("⌂", () -> sendKey(KeyEvent.KEYCODE_HOME)));
-        bar.addView(icon("▣", () -> sendKey(KeyEvent.KEYCODE_APP_SWITCH)));
-        bar.addView(icon("≡", () -> log.setVisibility(
+        // control + settings panel, opened from the chip
+        panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10));
+        panel.setBackground(Ui.round(ui.dp(22), 0xE6000000));
+        panel.setElevation(ui.dp(8));
+
+        TextView qcap = ui.text("КАЧЕСТВО", 10, 0xFF9AA3AE);
+        qcap.setTypeface(Typeface.DEFAULT_BOLD);
+        qcap.setLetterSpacing(0.12f);
+        qcap.setPadding(ui.dp(4), 0, 0, ui.dp(6));
+        panel.addView(qcap);
+
+        qrow = new LinearLayout(this);
+        qrow.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < QLABEL.length; i++) {
+            final int idx = i;
+            TextView c = chipButton(QLABEL[i]);
+            c.setOnClickListener(v -> pick(idx));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.setMargins(ui.dp(2), 0, ui.dp(2), 0);
+            qrow.addView(c, lp);
+        }
+        panel.addView(qrow);
+
+        LinearLayout jrow = new LinearLayout(this);
+        jrow.setOrientation(LinearLayout.HORIZONTAL);
+        jrow.setGravity(Gravity.CENTER_VERTICAL);
+        jrow.setPadding(ui.dp(4), ui.dp(12), ui.dp(4), 0);
+        TextView jlab = ui.text("Детализация", 12, Color.WHITE);
+        jrow.addView(jlab, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        jqLabel = ui.text("", 12, 0xFF8FA6FF);
+        jqLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        jrow.addView(jqLabel);
+        panel.addView(jrow);
+
+        jqBar = new SeekBar(this);
+        jqBar.setMax(65);
+        jqBar.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), 0);
+        jqBar.getProgressDrawable().setTint(0xFF8FA6FF);
+        jqBar.getThumb().setTint(0xFF8FA6FF);
+        jqBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar s, int p, boolean user) {
+                jq = 30 + p;
+                jqLabel.setText(jq + "%");
+                if (user) apply();
+            }
+
+            public void onStartTrackingTouch(SeekBar s) { }
+
+            public void onStopTrackingTouch(SeekBar s) { }
+        });
+        panel.addView(jqBar);
+
+        LinearLayout nav = new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setPadding(0, ui.dp(10), 0, 0);
+        nav.addView(icon("←", () -> sendKey(KeyEvent.KEYCODE_BACK)));
+        nav.addView(icon("○", () -> sendKey(KeyEvent.KEYCODE_HOME)));
+        nav.addView(icon("□", () -> sendKey(KeyEvent.KEYCODE_APP_SWITCH)));
+        nav.addView(icon("≡", () -> log.setVisibility(
                 log.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE)));
-        bar.addView(icon("✕", () -> finish()));
-        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(50));
-        blp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        blp.setMargins(ui.dp(12), 0, ui.dp(12), ui.dp(16));
-        root.addView(bar, blp);
+        nav.addView(icon("✕", () -> finish()));
+        panel.addView(nav);
+
+        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        plp.gravity = Gravity.BOTTOM;
+        plp.setMargins(ui.dp(12), 0, ui.dp(12), ui.dp(14));
+        root.addView(panel, plp);
+
         root.setOnApplyWindowInsetsListener((v, ins) -> {
-            int bottom = ins == null ? 0 : ins.getSystemWindowInsetBottom();
-            blp.setMargins(ui.dp(12), 0, ui.dp(12), ui.dp(16) + bottom);
+            if (ins == null) return ins;
+            int l = 0, top = 0, r = 0, b = 0;
+            if (android.os.Build.VERSION.SDK_INT >= 28 && ins.getDisplayCutout() != null) {
+                android.view.DisplayCutout c = ins.getDisplayCutout();
+                l = c.getSafeInsetLeft();
+                top = c.getSafeInsetTop();
+                r = c.getSafeInsetRight();
+                b = c.getSafeInsetBottom();
+            }
+            root.setPadding(l, top, r, b);
+            int nav2 = ins.getSystemWindowInsetBottom();
+            plp.setMargins(ui.dp(12), 0, ui.dp(12), ui.dp(14) + Math.max(nav2, b));
+            llp.bottomMargin = ui.dp(170) + Math.max(nav2, b);
             return ins;
         });
 
         setContentView(root);
+        jqBar.setProgress(Math.max(0, Math.min(65, jq - 30)));
+        jqLabel.setText(jq + "%");
+        paintQuality();
+    }
+
+    FrameLayout.LayoutParams chipParams(int left, int top) {
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        p.gravity = Gravity.TOP | Gravity.START;
+        p.leftMargin = left;
+        p.topMargin = top;
+        return p;
+    }
+
+    /** The chip is the handle: drag it around, tap it to open or close the panel. */
+    boolean chipTouch(View v, MotionEvent e) {
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) chip.getLayoutParams();
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                dragX = e.getRawX();
+                dragY = e.getRawY();
+                startX = lp.leftMargin;
+                startY = lp.topMargin;
+                dragged = false;
+                return true;
+            case MotionEvent.ACTION_MOVE: {
+                float dx = e.getRawX() - dragX, dy = e.getRawY() - dragY;
+                if (!dragged && dx * dx + dy * dy < ui.dp(9) * ui.dp(9)) return true;
+                dragged = true;
+                int maxX = Math.max(0, root.getWidth() - chip.getWidth());
+                int maxY = Math.max(0, root.getHeight() - chip.getHeight());
+                lp.leftMargin = (int) Math.max(0, Math.min(maxX, startX + dx));
+                lp.topMargin = (int) Math.max(0, Math.min(maxY, startY + dy));
+                chip.setLayoutParams(lp);
+                return true;
+            }
+            case MotionEvent.ACTION_UP:
+                if (!dragged) panel(!panelOpen);
+                return true;
+        }
+        return false;
+    }
+
+    float dragX, dragY;
+    int startX, startY;
+    boolean dragged;
+
+    void panel(boolean show) {
+        panelOpen = show;
+        if (show) {
+            panel.setVisibility(View.VISIBLE);
+            panel.setAlpha(0f);
+            panel.setTranslationY(ui.dp(36));
+            panel.setScaleX(0.98f);
+            panel.animate().alpha(1f).translationY(0f).scaleX(1f)
+                    .setDuration(190).start();
+            // the panel carries the live settings, so sync it to what is running
+            jqBar.setProgress(Math.max(0, Math.min(65, jq - 30)));
+            paintQuality();
+        } else {
+            panel.animate().alpha(0f).translationY(ui.dp(36)).scaleX(0.98f)
+                    .setDuration(150)
+                    .withEndAction(() -> panel.setVisibility(View.GONE)).start();
+        }
+    }
+
+    void pick(int idx) {
+        qSel = idx;
+        paintQuality();
+        apply();
+    }
+
+    void paintQuality() {
+        if (qrow == null) return;
+        for (int i = 0; i < qrow.getChildCount(); i++) {
+            TextView c = (TextView) qrow.getChildAt(i);
+            boolean on = i == qSel;
+            c.setTextColor(on ? Color.WHITE : 0xFFAAB2FF);
+            c.setBackground(ui.pressable(ui.dp(14), on ? Ui.ACCENT : 0x1FFFFFFF, 0x33FFFFFF));
+        }
+    }
+
+    void apply() {
+        Net n = net;
+        if (n != null) n.quality(qSel, jq);
+    }
+
+    TextView chipButton(String text) {
+        TextView t = ui.text(text, 11, 0xFFAAB2FF);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(0, ui.dp(7), 0, ui.dp(7));
+        t.setBackground(ui.pressable(ui.dp(14), 0x1FFFFFFF, 0x33FFFFFF));
+        return t;
     }
 
     Button icon(String text, Runnable r) {
@@ -187,10 +360,10 @@ public class MirrorActivity extends Activity {
         b.setTextSize(15);
         b.setTextColor(Color.WHITE);
         b.setAllCaps(false);
-        b.setBackground(ui.pressable(ui.dp(19), 0x1AFFFFFF, 0x33FFFFFF));
+        b.setBackground(ui.pressable(ui.dp(17), 0x1AFFFFFF, 0x33FFFFFF));
         b.setOnClickListener(v -> r.run());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ui.dp(46), ViewGroup.LayoutParams.MATCH_PARENT);
+                0, ui.dp(42), 1f);
         lp.setMargins(ui.dp(2), 0, ui.dp(2), 0);
         b.setLayoutParams(lp);
         return b;
@@ -203,8 +376,6 @@ public class MirrorActivity extends Activity {
             if (bannerBox.getVisibility() != View.VISIBLE) {
                 bannerBox.setVisibility(View.VISIBLE);
                 bannerBox.requestLayout();
-                banner.requestLayout();
-            } else {
                 banner.requestLayout();
             }
         });
@@ -229,7 +400,7 @@ public class MirrorActivity extends Activity {
         if (lastFpsAt > 0) fps = frames * 1000.0 / (now - lastFpsAt);
         lastFpsAt = now;
         frames = 0;
-        status.setText(streamW + "×" + streamH + " · " + String.format("%.0f", fps) + " fps");
+        status.setText(String.format("%.0f fps", fps));
         uiHandler.postDelayed(this::uiTick, 1000);
     }
 
@@ -238,8 +409,7 @@ public class MirrorActivity extends Activity {
         if (n != null) n.key(code, 0);
     }
 
-    /** one session: connect, then stay until the socket dies; retries forever. */
-    void run(String host, int port, int br) {
+    void run(String host, int port) {
         String err = "";
         while (!dead) {
             try {
@@ -251,20 +421,22 @@ public class MirrorActivity extends Activity {
                 boolean hasAudio = hello[3] == 1;
                 attempt = 0;
                 err = "";
+                net.quality(qSel, jq);
                 uiHandler.post(() -> {
                     if (streamW > streamH) {
                         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
                     }
-                    if (hasAudio && audioWanted) {
-                        audio = new AudioPlayer();
-                    }
+                    if (hasAudio && audioWanted) audio = new AudioPlayer();
+                    chipParams(ui.dp(12), ui.dp(14));
+                    chip.setLayoutParams(chipParams(ui.dp(12), ui.dp(14)));
                 });
                 setLive(true);
                 hideBanner();
-                net.setBitrate(br);
                 uiHandler.post(this::uiTick);
                 uiHandler.post(this::startDecoder);
-                uiHandler.postDelayed(() -> showBanner("Ждём первый кадр…", true), 1200);
+                uiHandler.postDelayed(() -> {
+                    if (frames == 0) showBanner("Ждём первый кадр…", true);
+                }, 1800);
 
                 net.loop(new Net.Listener() {
                     @Override
@@ -273,10 +445,8 @@ public class MirrorActivity extends Activity {
                     @Override
                     public void onVideo(byte[] data, int flags) {
                         frames++;
-                        if (bannerBox.getVisibility() == View.VISIBLE && frames == 1) hideBanner();
                         if (frames == 1) hideBanner();
                         if ((flags & 4) != 0) {
-                            // jpeg frame: no decoder involved
                             Bitmap b = BitmapFactory.decodeByteArray(data, 0, data.length);
                             if (b != null) view.push(b);
                         } else if (video != null) {
@@ -296,7 +466,6 @@ public class MirrorActivity extends Activity {
                                 audio.stop();
                                 audio = null;
                             }
-                            Log.i("BSagent", "audio off");
                         });
                     }
 
@@ -314,9 +483,12 @@ public class MirrorActivity extends Activity {
                 });
             } catch (Throwable t) {
                 Log.e("BSagent", "session failed", t);
-                err = String.valueOf(t);
-                final String e2 = err;
-                uiHandler.post(() -> log.append(e2 + "\n"));
+                err = t instanceof java.net.ConnectException ? "сервер недоступен"
+                        : t instanceof java.net.SocketTimeoutException ? "таймаут соединения"
+                        : t instanceof java.io.EOFException ? "сессия закрыта"
+                        : t.getClass().getSimpleName();
+                final String full = String.valueOf(t);
+                uiHandler.post(() -> log.append(full + "\n"));
             } finally {
                 setLive(false);
                 if (net != null) {
@@ -333,44 +505,19 @@ public class MirrorActivity extends Activity {
                 }
                 ready = false;
                 frames = 0;
+                fps = 0;
             }
             if (dead) break;
-            // nothing answers while the phone is between sessions: retry with a
-            // growing pause instead of dying with one error screen
-            attempt = Math.min(attempt + 1, 4);
-            int wait = 1 << attempt;
-            status.setText("Нет связи");
+            attempt = Math.min(attempt + 1, 3);
             final String e1 = err;
-            showBanner("Нет связи с телефоном\nповтор через " + wait + " с" + (e1.isEmpty() ? "" : "\n" + e1), true);
+            uiHandler.post(() -> status.setText("0 fps"));
+            showBanner("Нет связи с телефоном\nповтор через " + (1 << attempt) + " с"
+                    + (e1.isEmpty() ? "" : "\n" + e1), true);
             try {
-                Thread.sleep(wait * 1000L);
+                Thread.sleep((1 << attempt) * 1000L);
             } catch (InterruptedException e) {
                 break;
             }
-        }
-    }
-
-    java.io.FileOutputStream dump;
-
-    static String hex(byte[] d) {
-        StringBuilder b = new StringBuilder();
-        for (int i = 0; i < Math.min(8, d.length); i++) b.append(String.format("%02x", d[i]));
-        return b.toString();
-    }
-
-    void unusedDump(byte[] d) {
-        if (dump == null) {
-            try {
-                dump = new java.io.FileOutputStream(new java.io.File(getCacheDir(), "client.h264"));
-            } catch (Throwable t) {
-                dump = null;
-                Log.w("BSagent", "dump", t);
-                return;
-            }
-        }
-        try {
-            if (frames < 120) dump.write(d);
-        } catch (Throwable ignored) {
         }
     }
 
@@ -378,7 +525,7 @@ public class MirrorActivity extends Activity {
         if (video != null) video.stop();
         video = new VideoDecoder();
         video.setSink(view::push);
-        video.setStats((w, hh, pts) -> uiHandler.post(() -> status.setText(streamW + "x" + streamH)));
+        video.setStats((w, hh, pts) -> uiHandler.post(() -> status.setText(String.format("%.0f fps", fps))));
         view.setStream(streamW, streamH);
         ready = true;
     }
@@ -390,10 +537,9 @@ public class MirrorActivity extends Activity {
 
     int lastAction = -1;
 
-    @Override
-    public boolean onTouchEvent(MotionEvent e) {
+    void touch(MotionEvent e) {
         Net n = net;
-        if (n == null || !ready) return true;
+        if (n == null || !ready) return;
 
         int action = e.getActionMasked();
         int count = e.getPointerCount();
@@ -423,11 +569,10 @@ public class MirrorActivity extends Activity {
             case MotionEvent.ACTION_POINTER_DOWN: code = 5; break;
             case MotionEvent.ACTION_POINTER_UP: code = 6; break;
             case MotionEvent.ACTION_CANCEL: code = 3; break;
-            default: return true;
+            default: return;
         }
         n.pointer(code, ids, xs, ys, ps);
         lastAction = action;
-        return true;
     }
 
     static float clamp(float v, int max) {

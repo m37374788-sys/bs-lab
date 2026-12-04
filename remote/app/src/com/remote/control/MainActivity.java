@@ -21,14 +21,18 @@ import android.widget.TextView;
 
 public class MainActivity extends Activity {
 
-    static final String[] MBPS = {"1", "2", "4", "6", "8", "12"};
-    static final int[] MBPS_VAL = {1_000_000, 2_000_000, 4_000_000, 6_000_000, 8_000_000, 12_000_000};
+    static final String[] QLABEL = {"144p", "240p", "360p", "480p", "720p", "1080p"};
+    static final String[] QHINT = {"минимум трафика", "очень легко", "легко", "средне",
+            "обычное", "максимум деталей"};
 
     SharedPreferences prefs;
     Ui ui;
     EditText host, port;
-    SeekBar bitrate;
-    TextView bitrateValue;
+    SeekBar detail;
+    TextView detailValue;
+    LinearLayout qrow;
+    TextView qhint;
+    int qSel;
     Switch audio;
     TextView slotA, slotB;
 
@@ -51,7 +55,8 @@ public class MainActivity extends Activity {
         // the system navigation bar is drawn over us: keep the last card reachable
         scroll.setOnApplyWindowInsetsListener((v, ins) -> {
             int bottom = ins == null ? 0 : ins.getSystemWindowInsetBottom();
-            root.setPadding(pad, ui.dp(28), pad, ui.dp(28) + bottom);
+            int top = ins == null ? 0 : ins.getSystemWindowInsetTop();
+            root.setPadding(pad, ui.dp(28) + top, pad, ui.dp(28) + bottom);
             return ins;
         });
 
@@ -77,33 +82,56 @@ public class MainActivity extends Activity {
 
         LinearLayout q = card();
         q.addView(caption("КАЧЕСТВО"));
+        qSel = prefs.getInt("q", 4);
+
+        qrow = new LinearLayout(this);
+        qrow.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < QLABEL.length; i++) {
+            final int idx = i;
+            TextView c = ui.text(QLABEL[i], 12, 0xFFAAB2FF);
+            c.setTypeface(Typeface.DEFAULT_BOLD);
+            c.setGravity(Gravity.CENTER);
+            c.setPadding(0, ui.dp(9), 0, ui.dp(9));
+            c.setOnClickListener(v -> pick(idx));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.setMargins(ui.dp(2), 0, ui.dp(2), 0);
+            qrow.addView(c, lp);
+        }
+        q.addView(qrow);
+
+        qhint = ui.text("", 12, Ui.MUTED);
+        qhint.setPadding(ui.dp(2), ui.dp(8), 0, ui.dp(2));
+        q.addView(qhint);
+
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        TextView lab = ui.text("Битрейт видео", 14, Ui.TEXT);
+        row.setPadding(0, ui.dp(10), 0, 0);
+        TextView lab = ui.text("Детализация", 14, Ui.TEXT);
         row.addView(lab, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        bitrateValue = ui.text("", 14, Ui.ACCENT);
-        bitrateValue.setTypeface(Typeface.DEFAULT_BOLD);
-        row.addView(bitrateValue);
+        detailValue = ui.text("", 14, Ui.ACCENT);
+        detailValue.setTypeface(Typeface.DEFAULT_BOLD);
+        row.addView(detailValue);
         q.addView(row);
 
-        bitrate = new SeekBar(this);
-        bitrate.setMax(MBPS.length - 1);
-        bitrate.setProgress(prefs.getInt("br", 2));
-        bitrate.setPadding(0, ui.dp(6), 0, ui.dp(2));
-        bitrate.getProgressDrawable().setTint(Ui.ACCENT);
-        bitrate.getThumb().setTint(Ui.ACCENT);
-        bitrate.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+        detail = new SeekBar(this);
+        detail.setMax(65);
+        detail.setProgress(Math.max(0, Math.min(65, prefs.getInt("jq", 70) - 30)));
+        detail.setPadding(0, ui.dp(6), 0, ui.dp(2));
+        detail.getProgressDrawable().setTint(Ui.ACCENT);
+        detail.getThumb().setTint(Ui.ACCENT);
+        detail.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar s, int p, boolean u) { label(); }
             public void onStartTrackingTouch(SeekBar s) { }
             public void onStopTrackingTouch(SeekBar s) { }
         });
-        q.addView(bitrate);
+        q.addView(detail);
 
         LinearLayout arow = new LinearLayout(this);
         arow.setOrientation(LinearLayout.HORIZONTAL);
         arow.setGravity(Gravity.CENTER_VERTICAL);
-        arow.setPadding(0, ui.dp(10), 0, 0);
+        arow.setPadding(0, ui.dp(12), 0, 0);
         TextView alab = ui.text("Звук с телефона", 14, Ui.TEXT);
         arow.addView(alab, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         audio = new Switch(this);
@@ -130,12 +158,13 @@ public class MainActivity extends Activity {
         glp.topMargin = ui.dp(18);
         root.addView(go, glp);
 
-        TextView hint = ui.text("Адрес и порт выдаёт сессия в GitHub Actions. Управление: тап, свайп, "
-                + "мультитач; кнопки Back / Home / Меню — на панели снизу. Если сессии нет, "
-                + "приложение само повторяет подключение.", 12, Ui.MUTED);
+        TextView hint = ui.text("Адрес и порт выдаёт сессия в GitHub Actions. Тап по счётчику fps открывает "
+                + "панель: качество, детализация и кнопки Back / Home / Меню. Счётчик "
+                + "можно перетащить. Если сессии нет, приложение само повторяет подключение.", 12, Ui.MUTED);
         hint.setLineSpacing(ui.dp(3), 1f);
         hint.setPadding(ui.dp(2), ui.dp(16), ui.dp(2), 0);
         root.addView(hint);
+        pick(qSel);
 
         setContentView(scroll);
         slot(null);
@@ -232,20 +261,31 @@ public class MainActivity extends Activity {
         if (chosen == slotB) port.setText("56164");
     }
 
+    void pick(int idx) {
+        qSel = idx;
+        for (int i = 0; i < qrow.getChildCount(); i++) {
+            TextView c = (TextView) qrow.getChildAt(i);
+            boolean on = i == idx;
+            c.setTextColor(on ? Color.WHITE : 0xFFAAB2FF);
+            c.setBackground(ui.pressable(ui.dp(14), on ? Ui.ACCENT : 0x1A3550F4, 0x333550F4));
+        }
+        qhint.setText(QHINT[idx]);
+    }
+
     void label() {
-        bitrateValue.setText(MBPS[bitrate.getProgress()] + " Мбит/с");
+        detailValue.setText((30 + detail.getProgress()) + "%");
     }
 
     void connect() {
         String h = host.getText().toString().trim();
         String p = port.getText().toString().trim();
         if (h.isEmpty() || p.isEmpty()) return;
-        int br = MBPS_VAL[bitrate.getProgress()];
+        int jq = 30 + detail.getProgress();
         prefs.edit().putString("host", h).putString("port", p)
-                .putInt("br", bitrate.getProgress()).putBoolean("audio", audio.isChecked()).apply();
+                .putInt("q", qSel).putInt("jq", jq).putBoolean("audio", audio.isChecked()).apply();
         Intent i = new Intent(this, MirrorActivity.class);
         i.putExtra("host", h).putExtra("port", Integer.parseInt(p))
-                .putExtra("br", br).putExtra("audio", audio.isChecked());
+                .putExtra("q", qSel).putExtra("jq", jq).putExtra("audio", audio.isChecked());
         startActivity(i);
     }
 }

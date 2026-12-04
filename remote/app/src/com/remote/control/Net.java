@@ -24,7 +24,8 @@ public class Net {
     }
 
     public static final int T_VIDEO = 1, T_AUDIO = 2, T_LOG = 3, T_AUDOFF = 4;
-    public static final int C_POINTER = 1, C_KEY = 2, C_TEXT = 3, C_SCROLL = 4, C_BITRATE = 5, C_PING = 9;
+    public static final int C_POINTER = 1, C_KEY = 2, C_TEXT = 3, C_SCROLL = 4, C_BITRATE = 5,
+            C_QUALITY = 6, C_PING = 9;
 
     final Socket socket;
     final DataInputStream in;
@@ -135,6 +136,12 @@ public class Net {
         ByteBuffer b = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN);
         b.putInt(bps);
         send(C_BITRATE, b.array());
+    }
+
+    public void quality(int preset, int jq) {
+        ByteBuffer b = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN);
+        b.putInt(preset).putInt(jq);
+        send(C_QUALITY, b.array());
     }
 
     public void key(int code, int meta) {
