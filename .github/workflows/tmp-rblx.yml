@@ -25,25 +25,32 @@ jobs:
           sudo mount -t binder binder /dev/binderfs
       - name: redroid
         run: |
-          docker pull redroid/redroid:14.0.0-latest
-          docker run -d --name redroid --privileged \
-            -v /dev/binderfs:/dev/binderfs \
-            -p 127.0.0.1:5555:5555 --memory 6g \
-            redroid/redroid:14.0.0-latest \
-            androidboot.redroid_gpu_mode=guest \
-            androidboot.redroid_width=1280 androidboot.redroid_height=720 \
-            androidboot.redroid_dpi=240 androidboot.use_memfd=true
-          for i in $(seq 1 50); do
-            sleep 4
-            s=$(timeout 10 docker exec redroid getprop sys.boot_completed 2>/dev/null | tr -d '\r')
-            [ "$s" = "1" ] && break
-            docker ps -a --format '{{.Status}}' | head -2
+          set +e
+          docker pull -q redroid/redroid:14.0.0-latest
+          ok=0
+          for try in 1 2 3; do
+            docker rm -f redroid >/dev/null 2>&1
+            docker run -d --name redroid --privileged \
+              -v /dev/binderfs:/dev/binderfs \
+              -p 127.0.0.1:5555:5555 --memory 6g \
+              redroid/redroid:14.0.0-latest \
+              androidboot.redroid_gpu_mode=guest \
+              androidboot.redroid_width=1280 androidboot.redroid_height=720 \
+              androidboot.redroid_dpi=240 androidboot.use_memfd=true >/dev/null
+            for i in $(seq 1 25); do
+              sleep 4
+              s=$(timeout 10 docker exec redroid getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+              [ "$s" = "1" ] && break
+            done
+            if [ "$(timeout 10 docker exec redroid getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+              ok=1
+              echo "boot ok on try $try"
+              break
+            fi
+            echo "try $try failed"
+            docker logs --tail 15 redroid 2>&1 | tail -15
           done
-          if [ "$(timeout 10 docker exec redroid getprop sys.boot_completed | tr -d '\r')" != "1" ]; then
-            docker ps -a
-            docker logs --tail 40 redroid 2>&1 | tail -40
-            exit 1
-          fi
+          [ "$ok" = "1" ] || exit 1
       - name: run
         run: |
           set +e
