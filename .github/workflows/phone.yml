@@ -87,6 +87,9 @@ jobs:
           { echo "HOST KVM"; ls -l /dev/kvm; grep -c -E "vmx|svm" /proc/cpuinfo; nproc; free -m | head -2; } 2>&1 || true
       - name: redroid
         run: |
+          # some runners hand out the KVM device late
+          for i in $(seq 1 18); do [ -e /dev/kvm ] && break; sleep 5; done
+          [ -e /dev/kvm ] || { echo "::error::no /dev/kvm on this runner"; exit 1; }
           docker pull ${{ inputs.image }} >/dev/null
           boot() {
             docker rm -f redroid >/dev/null 2>&1 || true
