@@ -1,4 +1,4 @@
-package com.bsmod.rc;
+package com.remote.control;
 
 import java.io.DataInputStream;
 import java.io.IOException;
@@ -19,6 +19,8 @@ public class Net {
         void onAudio(byte[] data, int flags) throws IOException;
 
         void onLog(String s);
+
+        void onAudoff();
     }
 
     public static final int T_VIDEO = 1, T_AUDIO = 2, T_LOG = 3, T_AUDOFF = 4;
@@ -27,6 +29,9 @@ public class Net {
     final Socket socket;
     final DataInputStream in;
     final OutputStream out;
+    final java.util.ArrayDeque<byte[]> queue = new java.util.ArrayDeque<>();
+    final Thread writer;
+    volatile boolean run = true;
 
     public Net(String host, int port, int timeoutMs) throws IOException {
         socket = new Socket();
@@ -36,6 +41,34 @@ public class Net {
         socket.connect(new InetSocketAddress(host, port), timeoutMs);
         in = new DataInputStream(socket.getInputStream());
         out = socket.getOutputStream();
+        writer = new Thread(this::pump, "net-out");
+        writer.setDaemon(true);
+        writer.start();
+    }
+
+    /** Socket writes never touch the UI thread. */
+    void pump() {
+        while (run) {
+            byte[] b;
+            synchronized (queue) {
+                while (run && queue.isEmpty()) {
+                    try {
+                        queue.wait(500);
+                    } catch (InterruptedException e) {
+                        return;
+                    }
+                }
+                b = queue.poll();
+            }
+            if (b == null) continue;
+            try {
+                out.write(b);
+                out.flush();
+            } catch (IOException e) {
+                run = false;
+                return;
+            }
+        }
     }
 
     public void handshake() throws IOException {
@@ -49,8 +82,8 @@ public class Net {
         if (m[0] != 'B' || m[1] != 'S' || m[2] != 'R' || m[3] != '1') {
             throw new IOException("bad magic");
         }
-        int w = in.readUnsignedShort();
-        int h = in.readUnsignedShort();
+        int w = in.readUnsignedByte() | (in.readUnsignedByte() << 8);
+        int h = in.readUnsignedByte() | (in.readUnsignedByte() << 8);
         int rot = in.readUnsignedByte();
         int audio = in.readUnsignedByte();
         return new int[]{w, h, rot, audio};
@@ -60,10 +93,11 @@ public class Net {
         while (true) {
             int type = in.readUnsignedByte();
             int flags = in.readUnsignedByte();
-            int len = in.readInt();
+            // the wire is little endian, DataInputStream is big endian
+            int len = Integer.reverseBytes(in.readInt());
             if (len < 0 || len > (8 << 20)) throw new IOException("bad len " + len);
             if (type == T_VIDEO) {
-                long pts = in.readLong();
+                long pts = Long.reverseBytes(in.readLong());
                 byte[] d = new byte[len];
                 in.readFully(d);
                 l.onVideo(d, flags);
@@ -77,6 +111,9 @@ public class Net {
                     case T_LOG:
                         l.onLog(new String(p, "UTF-8"));
                         break;
+                    case T_AUDOFF:
+                        l.onAudoff();
+                        break;
                     default:
                         break;
                 }
@@ -85,11 +122,12 @@ public class Net {
     }
 
     public void send(int type, byte[] payload) {
-        try {
-            ByteBuffer b = ByteBuffer.allocate(6 + payload.length).order(ByteOrder.LITTLE_ENDIAN);
-            b.put((byte) type).put((byte) 0).putInt(payload.length).put(payload);
-            out.write(b.array());
-        } catch (IOException ignored) {
+        ByteBuffer b = ByteBuffer.allocate(6 + payload.length).order(ByteOrder.LITTLE_ENDIAN);
+        b.put((byte) type).put((byte) 0).putInt(payload.length).put(payload);
+        synchronized (queue) {
+            if (queue.size() > 160) queue.poll();
+            queue.add(b.array());
+            queue.notify();
         }
     }
 
@@ -124,6 +162,10 @@ public class Net {
     }
 
     public void close() {
+        run = false;
+        synchronized (queue) {
+            queue.notify();
+        }
         try {
             socket.close();
         } catch (IOException ignored) {

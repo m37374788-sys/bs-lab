@@ -1,4 +1,4 @@
-package com.bsmod.rc;
+package com.remote.control;
 
 import android.media.AudioAttributes;
 import android.media.AudioFormat;

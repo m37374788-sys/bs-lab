@@ -41,15 +41,19 @@ for abi in armeabi-v7a arm64-v8a; do
 done
 
 # ---- app ----------------------------------------------------------------
-rm -rf "$HERE/.build"; mkdir -p "$HERE/.build"
+rm -rf "$HERE/.build" "$OUT/gen" "$OUT/res.zip" "$OUT/base.apk"
+mkdir -p "$HERE/.build" "$OUT/gen"
+"$BT/aapt2" compile --dir "$HERE/app/res" -o "$OUT/res.zip"
+"$BT/aapt2" link -o "$OUT/base.apk" --manifest "$HERE/app/AndroidManifest.xml" \
+    -I "$JAR" -R "$OUT/res.zip" --java "$OUT/gen" \
+    --min-sdk-version 24 --target-sdk-version 33
 javac -nowarn -source 8 -target 8 -classpath "$JAR" -d "$HERE/.build" \
-    $(find "$HERE/app/src" -name '*.java')
+    $(find "$HERE/app/src" -name '*.java') $(find "$OUT/gen" -name 'R.java')
 
 for abi in armeabi-v7a arm64-v8a; do
     ABI=$abi
     rm -rf "$OUT/$ABI"; mkdir -p "$OUT/$ABI"
-    "$BT/aapt2" link -o "$OUT/$ABI/base.apk" --manifest "$HERE/app/AndroidManifest.xml" \
-        -I "$JAR" --min-sdk-version 24 --target-sdk-version 33
+    cp "$OUT/base.apk" "$OUT/$ABI/base.apk"
     "$BT/d8" --release --min-api 24 --lib "$JAR" --output "$OUT/$ABI" \
         $(find "$HERE/.build" -name '*.class')
     (cd "$OUT/$ABI" && zip -q -X base.apk classes.dex)

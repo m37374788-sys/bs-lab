@@ -24,6 +24,10 @@ package com.bsmod.remote;
 import android.hardware.display.VirtualDisplay;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
+import android.media.Image;
+import android.graphics.Bitmap;
+import android.graphics.ImageFormat;
+import android.media.ImageReader;
 import android.media.MediaCodec;
 import android.media.MediaCodecInfo;
 import android.media.MediaFormat;
@@ -67,11 +71,23 @@ public class Agent {
     static Audio audio;
     static Injector inj;
     static VirtualDisplay vd;
+    static int vdId = 0;
+    static boolean jpeg = true;
+    static int quality = 60;
+    static String component = "com.android.launcher3/.uioverrides.QuickstepLauncher";
 
     public static void main(String[] args) {
+        android.os.Looper.prepareMainLooper();
+        if (args.length > 1 && "dectest".equals(args[0])) {
+            decodeTest(args[1]);
+            return;
+        }
         String sock = args.length > 0 ? args[0] : "bsagent";
         if (args.length > 1) bitrate = Integer.parseInt(args[1]);
         if (args.length > 2) wantAudio = !"0".equals(args[2]);
+        if (args.length > 3 && !args[3].isEmpty()) component = args[3];
+        if (args.length > 4) jpeg = !"0".equals(args[4]);
+        if (args.length > 5) quality = Integer.parseInt(args[5]);
         try {
             LocalServerSocket srv = new LocalServerSocket(sock);
             log("agent up " + Build.VERSION.RELEASE + " " + W + "x" + H);
@@ -106,25 +122,29 @@ public class Agent {
             return;
         }
 
-        enc = new Encoder();
-        enc.start();
-        inj = new Injector();
-        boolean audioOk = false;
-        if (wantAudio) {
-            audio = new Audio();
-            audioOk = audio.start();
-        }
-
+        // hello must be the first thing on the wire: nothing else may write before it
         wlock.lock();
         try {
-            ByteBuffer h = ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN);
+            ByteBuffer h = ByteBuffer.allocate(10).order(ByteOrder.LITTLE_ENDIAN);
             h.put("BSR1".getBytes()).putShort((short) W).putShort((short) H).put((byte) 0)
-                    .put((byte) (audioOk ? 1 : 0));
+                    .put((byte) (wantAudio ? 1 : 0));
             o.write(h.array());
             o.flush();
         } finally {
             wlock.unlock();
         }
+
+        enc = new Encoder();
+        enc.start();
+        inj = new Injector();
+        if (wantAudio) {
+            audio = new Audio();
+            if (!audio.start()) {
+                sendFrame(T_AUDOFF, 0, new byte[0]);
+                audio = null;
+            }
+        }
+        log("ready");
 
         readLoop(in);
     }
@@ -133,7 +153,9 @@ public class Agent {
         while (alive) {
             int type = in.readUnsignedByte();
             in.readUnsignedByte();
-            int len = in.readInt();
+            // little endian on the wire, DataInputStream is big endian
+            int len = Integer.reverseBytes(in.readInt());
+            if (len < 0 || len > (8 << 20)) throw new IOException("bad len " + len);
             byte[] p = new byte[len];
             in.readFully(p);
             ByteBuffer b = ByteBuffer.wrap(p).order(ByteOrder.LITTLE_ENDIAN);
@@ -174,15 +196,80 @@ public class Agent {
         }
     }
 
-    static void video(boolean key, byte[] data) {
-        sendFrame(T_VIDEO, key ? 1 : 0, data);
+    static void video(int flags, byte[] data) {
+        sendFrame(T_VIDEO, flags, data);
     }
 
     static void audio(byte[] data, boolean config) {
         sendFrame(T_AUDIO, config ? 2 : 0, data);
     }
 
+    /** decodes a local annex-b file into byte buffers and reports how many frames came out */
+    static void decodeTest(String path) {
+        try {
+            byte[] all = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(path));
+            MediaCodec c = MediaCodec.createByCodecName("OMX.google.h264.decoder");
+            MediaFormat f = MediaFormat.createVideoFormat("video/avc", 1280, 720);
+            f.setInteger(MediaFormat.KEY_COLOR_FORMAT,
+                    MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
+            c.configure(f, null, null, 0);
+            c.start();
+            log("dectest start " + all.length);
+            int nals = 0, out = 0, queued = 0;
+            MediaCodec.BufferInfo bi = new MediaCodec.BufferInfo();
+            java.io.ByteArrayOutputStream au = new java.io.ByteArrayOutputStream();
+            int i = 0;
+            while (i < all.length - 4 && queued < 400) {
+                if (all[i] == 0 && all[i + 1] == 0 && all[i + 2] == 1) {
+                    int start = i + 3, j = start;
+                    while (j < all.length - 4 && !(all[j] == 0 && all[j + 1] == 0 && all[j + 2] == 1)) j++;
+                    int t = all[start] & 0x1F;
+                    if (t == 7 || t == 8) {
+                        i = j;
+                        continue;
+                    }
+                    au.write(0); au.write(0); au.write(0); au.write(1);
+                    au.write(all, start, j - start);
+                    nals++;
+                    // one slice per picture in this stream, so queue right away
+                    byte[] d = au.toByteArray();
+                    au.reset();
+                    int idx = c.dequeueInputBuffer(20000);
+                    if (idx >= 0) {
+                        java.nio.ByteBuffer ib = c.getInputBuffer(idx);
+                        ib.clear();
+                        ib.put(d);
+                        c.queueInputBuffer(idx, 0, d.length, queued * 33333L,
+                                t == 5 ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0);
+                        queued++;
+                    }
+                    i = j;
+                } else {
+                    i++;
+                }
+            }
+            long until = System.currentTimeMillis() + 5000;
+            while (System.currentTimeMillis() < until) {
+                int o = c.dequeueOutputBuffer(bi, 100);
+                if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    log("dectest format " + c.getOutputFormat());
+                    continue;
+                }
+                if (o >= 0) {
+                    out++;
+                    c.releaseOutputBuffer(o, false);
+                }
+            }
+            log("dectest nal " + nals + " queued " + queued + " out " + out);
+            c.stop();
+            c.release();
+        } catch (Throwable t) {
+            log("dectest fail " + t);
+        }
+    }
+
     static void log(String s) {
+        android.util.Log.println(android.util.Log.INFO, "BSagentRaw", s);
         try { sendFrame(T_LOG, 0, s.getBytes("UTF-8")); } catch (Exception ignored) { }
     }
 
@@ -202,7 +289,22 @@ public class Agent {
         volatile boolean run = true;
         volatile boolean wantCsd;
 
+        ImageReader reader;
+
         void start() throws Exception {
+            if (jpeg) {
+                // the main looper never runs, so the reader needs a thread of its own
+                android.os.HandlerThread ht = new android.os.HandlerThread("jpeg");
+                ht.start();
+                reader = ImageReader.newInstance(W, H, android.graphics.PixelFormat.RGBA_8888, 3);
+                reader.setOnImageAvailableListener(this::onImage, new android.os.Handler(ht.getLooper()));
+                vd = createDisplay(reader.getSurface());
+                vdId = vd.getDisplay().getDisplayId();
+                log("display " + vdId);
+                startGame(vdId);
+                log("jpeg " + quality);
+                return;
+            }
             MediaFormat f = MediaFormat.createVideoFormat("video/avc", W, H);
             f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
             f.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
@@ -212,21 +314,123 @@ public class Agent {
             f.setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel41);
             codec = MediaCodec.createEncoderByType("video/avc");
             codec.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
-            vd = createDisplay(codec.createInputSurface());
+            // the input surface only exists at configured state, and the codec must be
+            // running before the display renders into it
+            android.view.Surface input = codec.createInputSurface();
             codec.start();
+            vd = createDisplay(input);
+            try {
+                vdId = vd.getDisplay().getDisplayId();
+                setDensity(vd, DPI);
+                log("display " + vdId);
+                startGame(vdId);
+            } catch (Throwable t) {
+                log("display post " + t);
+            }
             th = new Thread(this, "venc");
             th.start();
         }
 
+        static android.content.Context context() throws Exception {
+            Class<?> at = Class.forName("android.app.ActivityThread");
+            Object cur = null;
+            try {
+                cur = at.getMethod("currentActivityThread").invoke(null);
+            } catch (Throwable ignored) {
+            }
+            if (cur == null) cur = at.getMethod("systemMain").invoke(null);
+            final android.content.Context sys =
+                    (android.content.Context) at.getMethod("getSystemContext").invoke(cur);
+            // the display owner string must match our uid, the system context says "android"
+            int uid = android.os.Process.myUid();
+            String pkg = "com.android.shell";
+            try {
+                String[] ps = sys.getPackageManager().getPackagesForUid(uid);
+                if (ps != null && ps.length > 0) pkg = ps[0];
+            } catch (Throwable ignored) {
+            }
+            final String owner = pkg;
+            return new android.content.ContextWrapper(sys) {
+                @Override
+                public String getPackageName() {
+                    return owner;
+                }
+
+                @Override
+                public String getOpPackageName() {
+                    return owner;
+                }
+
+                @Override
+                public String getAttributionTag() {
+                    return null;
+                }
+            };
+        }
+
         static VirtualDisplay createDisplay(android.view.Surface surface) throws Exception {
-            Class<?> dm = Class.forName("android.hardware.display.DisplayManagerGlobal");
-            Object g = dm.getMethod("getInstance").invoke(null);
-            Method m = dm.getMethod("createVirtualDisplay", String.class, int.class, int.class, int.class,
-                    android.view.Surface.class, int.class, android.hardware.display.VirtualDisplay.Callback.class,
-                    android.os.Handler.class, String.class);
-            int flags = android.hardware.display.DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR
-                    | android.hardware.display.DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC;
-            return (VirtualDisplay) m.invoke(g, "bsagent", W, H, DPI, surface, flags, null, null, null);
+            // a brand new display that the game is launched on (not a mirror of display 0)
+            int flags = 1                        // PUBLIC
+                    | 1 << 3                     // OWN_CONTENT_ONLY
+                    | 1 << 6                     // SUPPORTS_TOUCH
+                    | 1 << 7                     // ROTATES_WITH_CONTENT
+                    | 1 << 10                    // TRUSTED
+                    | 1 << 11                    // OWN_DISPLAY_GROUP
+                    | 1 << 12                    // ALWAYS_UNLOCKED
+                    | 1 << 13                    // TOUCH_FEEDBACK_DISABLED
+                    | 1 << 14                    // OWN_FOCUS
+                    | 1 << 15;                   // DEVICE_DISPLAY_GROUP
+            try {
+                android.content.Context ctx = context();
+                java.lang.reflect.Constructor<?> ctor = android.hardware.display.DisplayManager.class
+                        .getDeclaredConstructor(android.content.Context.class);
+                ctor.setAccessible(true);
+                android.hardware.display.DisplayManager dm =
+                        (android.hardware.display.DisplayManager) ctor.newInstance(ctx);
+                Method m = android.hardware.display.DisplayManager.class.getMethod("createVirtualDisplay",
+                        String.class, int.class, int.class, int.class, android.view.Surface.class, int.class);
+                log("display new");
+                return (VirtualDisplay) m.invoke(dm, "bsagent", W, H, DPI, surface, flags);
+            } catch (Throwable t) {
+                log("display new failed " + t.getCause() + ", mirror instead");
+                Method m = android.hardware.display.DisplayManager.class.getMethod("createVirtualDisplay",
+                        String.class, int.class, int.class, int.class, android.view.Surface.class);
+                return (VirtualDisplay) m.invoke(null, "bsagent", W, H, 0, surface);
+            }
+        }
+
+        static void setDensity(VirtualDisplay d, int dpi) {
+            try {
+                Class<?> g = Class.forName("android.hardware.display.DisplayManagerGlobal");
+                Object inst = g.getMethod("getInstance").invoke(null);
+                Object token = d.getClass().getMethod("getToken").invoke(d);
+                for (Method m : g.getDeclaredMethods()) {
+                    Class<?>[] ts = m.getParameterTypes();
+                    if (!m.getName().equals("resizeVirtualDisplay") || ts.length != 4) continue;
+                    if (!ts[0].isAssignableFrom(token.getClass())) continue;
+                    m.setAccessible(true);
+                    m.invoke(inst, token, W, H, dpi);
+                    return;
+                }
+            } catch (Throwable t) {
+                log("density " + t);
+            }
+        }
+
+        static void startGame(int displayId) {
+            try {
+                String pkg = component.substring(0, Math.max(0, component.indexOf('/')));
+                Process p = Runtime.getRuntime().exec(new String[]{"sh", "-c",
+                        "am force-stop " + pkg + "; am start --display " + displayId
+                                + " -n " + component + " 2>&1"});
+                java.io.BufferedReader r = new java.io.BufferedReader(
+                        new java.io.InputStreamReader(p.getInputStream()));
+                String line;
+                while ((line = r.readLine()) != null) log("am: " + line);
+                log("am rc " + p.waitFor());
+            } catch (Throwable t) {
+                log("am " + t);
+            }
         }
 
         void setBitrate(int v) {
@@ -237,7 +441,31 @@ public class Agent {
             } catch (Throwable t) { log("bitrate " + t); }
         }
 
-        @Override
+        long lastSent;
+        int skipped;
+        int imgCount;
+
+        void onImage(ImageReader r) {
+            Image img = null;
+            try {
+                img = r.acquireLatestImage();
+                if (img == null) return;
+                long now = System.currentTimeMillis();
+                if (now - lastSent < 33) {
+                    skipped++;
+                    return;
+                }
+                lastSent = now;
+                byte[] jpg = Jpeg.encode(img, quality);
+                if (imgCount++ % 30 == 0) log("jpeg frame " + imgCount + " " + jpg.length);
+                if (jpg != null && jpg.length > 0) video(4, jpg);
+            } catch (Throwable t) {
+                log("jpeg " + t);
+            } finally {
+                if (img != null) img.close();
+            }
+        }
+
         public void run() {
             MediaCodec.BufferInfo bi = new MediaCodec.BufferInfo();
             int n = 0;
@@ -256,7 +484,7 @@ public class Agent {
                     boolean cfg = (bi.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0;
                     boolean key = (bi.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0 || cfg;
                     if (data.length > 0) {
-                        video(key, data);
+                        video(cfg ? 3 : (key ? 1 : 0), data);
                         if (++n % 60 == 0) log("frames " + n);
                     }
                     codec.releaseOutputBuffer(idx, false);
@@ -369,26 +597,91 @@ public class Agent {
         }
     }
 
+    /* ---------------- jpeg ---------------- */
+
+    static class Jpeg {
+        static byte[] encode(Image img, int q) throws Exception {
+            int w = img.getWidth(), h = img.getHeight();
+            if (img.getFormat() == android.graphics.PixelFormat.RGBA_8888) {
+                Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                java.nio.ByteBuffer buf = img.getPlanes()[0].getBuffer();
+                int row = img.getPlanes()[0].getRowStride();
+                if (row == w * 4) {
+                    b.copyPixelsFromBuffer(buf);
+                } else {
+                    byte[] px = new byte[w * 4];
+                    for (int r = 0; r < h; r++) {
+                        buf.position(r * row);
+                        buf.get(px, 0, w * 4);
+                        b.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(px));
+                    }
+                }
+                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream(1 << 16);
+                b.compress(Bitmap.CompressFormat.JPEG, q, bos);
+                b.recycle();
+                return bos.toByteArray();
+            }
+            byte[] nv = toNv21(img);
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream(1 << 16);
+            new android.graphics.YuvImage(nv, android.graphics.ImageFormat.NV21, w, h, null)
+                    .compressToJpeg(new android.graphics.Rect(0, 0, w, h), q, bos);
+            return bos.toByteArray();
+        }
+
+        static byte[] toNv21(Image img) {
+            int w = img.getWidth(), h = img.getHeight();
+            byte[] out = new byte[w * h * 3 / 2];
+            Image.Plane[] ps = img.getPlanes();
+            copy(ps[0].getBuffer(), ps[0].getRowStride(), ps[0].getPixelStride(), out, 0, w, h, 1);
+            copy(ps[2].getBuffer(), ps[2].getRowStride(), ps[2].getPixelStride(), out,
+                    w * h, w / 2, h / 2, 2);
+            copy(ps[1].getBuffer(), ps[1].getRowStride(), ps[1].getPixelStride(), out,
+                    w * h + 1, w / 2, h / 2, 2);
+            return out;
+        }
+
+        static void copy(java.nio.ByteBuffer src, int rowStride, int pixelStride, byte[] dst,
+                int offset, int w, int h, int step) {
+            int pos = src.position();
+            int rowBytes = w * step;
+            for (int r = 0; r < h; r++) {
+                int base = offset + r * rowBytes;
+                int line = pos + r * rowStride;
+                for (int c = 0; c < w; c++) dst[base + c * step] = src.get(line + c * pixelStride);
+            }
+        }
+    }
+
     /* ---------------- input ---------------- */
 
     static class Injector {
+        static int nInj;
         static Method inject;
+        static Method setDisplay;
         static Object im;
         long downTime = 0;
         final List<int[]> cur = new ArrayList<>();
 
         Injector() {
-            try {
-                Class<?> c = Class.forName("android.hardware.input.InputManager");
-                im = c.getMethod("getInstance").invoke(null);
-                inject = c.getMethod("injectInputEvent", android.view.InputEvent.class, int.class);
-            } catch (Throwable t) {
-                log("inject init " + t);
+            for (String cn : new String[]{"android.hardware.input.InputManagerGlobal",
+                    "android.hardware.input.InputManager"}) {
+                try {
+                    Class<?> c = Class.forName(cn);
+                    im = c.getMethod("getInstance").invoke(null);
+                    inject = c.getMethod("injectInputEvent", android.view.InputEvent.class, int.class);
+                    log("inject via " + cn);
+                    return;
+                } catch (Throwable t) {
+                    log("inject init " + cn + " " + t.getCause());
+                }
             }
         }
 
         void send(android.view.InputEvent e) {
             try {
+                if (setDisplay == null) setDisplay = android.view.InputEvent.class.getMethod("setDisplayId", int.class);
+                setDisplay.invoke(e, vdId);
+                if (nInj++ % 20 == 0) log("inj vd " + vdId);
                 inject.invoke(im, e, 2 /* INJECT_INPUT_EVENT_MODE_WAIT_FOR_FINISH */);
             } catch (Throwable t) {
                 log("inject " + t);
