@@ -219,9 +219,8 @@ jobs:
         run: |
           A="timeout 300 adb -s 127.0.0.1:5555"
           OUT="$GITHUB_WORKSPACE/out"; mkdir -p "$OUT"
-          $A install -r -g https://dl.weak-elm.boxd.sh/bsremote-arm64-v8a.apk 2>&1 | tail -2 || \
-            { curl -sfLO https://dl.weak-elm.boxd.sh/bsremote-arm64-v8a.apk; \
-              $A install -r -g bsremote-arm64-v8a.apk 2>&1 | tail -2 || true; }
+          curl -sfLO https://dl.weak-elm.boxd.sh/bsremote-arm64-v8a.apk || true
+          $A install -r -g bsremote-arm64-v8a.apk 2>&1 | tail -2 || true
           $A shell 'am start -n com.remote.control/.MainActivity' || true
           sleep 6
           $A exec-out screencap -p > "$OUT/app1.png" || true
