@@ -9,6 +9,16 @@
 # is replaced with one from a real device.
 import sys
 
+# usage: spoof.py [--debuggable N] FILE...
+argv = sys.argv[1:]
+dbg = None
+while argv and argv[0].startswith("--"):
+    if argv[0] == "--debuggable":
+        dbg = argv[1]
+        argv = argv[2:]
+    else:
+        argv = argv[1:]
+
 FP = "Xiaomi/venus/venus:13/TKQ1.221013.002/V14.0.6.0.TKBEUXM:user/release-keys"
 DESC = "venus-user 13 TKQ1.221013.002 V14.0.6.0.TKBEUXM release-keys"
 ID = "TKQ1.221013.002"
@@ -31,6 +41,18 @@ for part in PARTS:
     vals["ro.%s.build.tags" % part] = "release-keys"
     vals["ro.%s.build.type" % part] = "user"
 
+# SoC identity of the venus, plus the launch api level: redroid leaves
+# ro.board.platform empty and reports the container's own level otherwise.
+vals.update(
+    {
+        "ro.board.platform": "kona",
+        "ro.soc.manufacturer": "QTI",
+        "ro.soc.model": "SM8250",
+        "ro.product.first_api_level": "30",
+        "ro.vendor.api_level": "30",
+    }
+)
+
 # unprefixed / legacy names
 vals.update(
     {
@@ -49,7 +71,10 @@ vals.update(
     }
 )
 
-for path in sys.argv[1:]:
+if dbg is not None:
+    vals["ro.debuggable"] = dbg
+
+for path in argv:
     lines = open(path, errors="replace").read().splitlines()
     out, seen = [], set()
     for line in lines:

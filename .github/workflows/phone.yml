@@ -29,6 +29,9 @@ on:
       image:
         description: "redroid image tag"
         default: "redroid/redroid:14.0.0-latest"
+      dbg:
+        description: "ro.debuggable value to write when spoofing"
+        default: "1"
       spoof:
         description: "1 = present a xiaomi fingerprint instead of redroid"
         default: "0"
@@ -61,7 +64,7 @@ jobs:
           docker cp bp:/system/build.prop /tmp/build.prop
           docker rm bp >/dev/null
           if [ "${{ inputs.spoof }}" = "1" ]; then
-            python3 "$GITHUB_WORKSPACE/remote/spoof.py" /tmp/build.prop
+            python3 "$GITHUB_WORKSPACE/remote/spoof.py" --debuggable ${{ inputs.dbg }} /tmp/build.prop
           fi
           grep -a "fingerprint" /tmp/build.prop || true
       - name: host caps
@@ -77,7 +80,9 @@ jobs:
             ${{ inputs.image }} \
             androidboot.redroid_gpu_mode=guest \
             androidboot.redroid_width=1280 androidboot.redroid_height=720 \
-            androidboot.redroid_dpi=240 androidboot.use_memfd=${{ inputs.memfd }}
+            androidboot.redroid_dpi=240 androidboot.use_memfd=${{ inputs.memfd }} \
+            androidboot.verifiedbootstate=green androidboot.flash.locked=1 \
+            androidboot.vbmeta.device_state=locked androidboot.veritymode=enforcing
           for i in $(seq 1 60); do
             sleep 3
             [ "$(timeout 10 docker exec redroid getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break
