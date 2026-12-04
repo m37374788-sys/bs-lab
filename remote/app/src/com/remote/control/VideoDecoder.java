@@ -8,6 +8,7 @@ import android.graphics.YuvImage;
 import android.media.Image;
 import android.media.MediaCodec;
 import android.media.MediaFormat;
+import android.view.Surface;
 import android.util.Log;
 
 import java.io.ByteArrayOutputStream;
@@ -27,6 +28,9 @@ public class VideoDecoder {
     }
 
     Sink sink;
+    Surface surface;
+    boolean surfaceMode;
+    int sw = 1280, sh = 720;
     MediaCodec codec;
     byte[] sps, pps;
     boolean configured;
@@ -43,6 +47,17 @@ public class VideoDecoder {
 
     public void setSink(Sink s) {
         sink = s;
+    }
+
+    /** render straight into this surface instead of producing bitmaps */
+    public void setSurface(Surface s) {
+        surface = s;
+        surfaceMode = s != null;
+    }
+
+    public void setSize(int w, int h) {
+        sw = Math.max(2, w);
+        sh = Math.max(2, h);
     }
 
     /** flags: 1 = keyframe, 2 = csd (SPS/PPS in annex-b) */
@@ -135,15 +150,18 @@ public class VideoDecoder {
                 boolean render = bi.size > 0;
                 out++;
                 lastPts = bi.presentationTimeUs + 16666;
+                if (render && surfaceMode) {
+                    codec.releaseOutputBuffer(o, true);
+                    if (stats != null) stats.onFrame(sw, sh, bi.presentationTimeUs);
+                    continue;
+                }
                 if (render && sink != null) {
                     Bitmap b = toBitmap(codec.getOutputImage(o), bi.presentationTimeUs);
                     if (b != null) sink.frame(b);
                 }
                 codec.releaseOutputBuffer(o, false);
                 if (render && stats != null && out == 1) {
-                    MediaFormat f = codec.getOutputFormat();
-                    stats.onFrame(f.getInteger("width", 1280), f.getInteger("height", 720),
-                            bi.presentationTimeUs);
+                    stats.onFrame(sw, sh, bi.presentationTimeUs);
                 }
                 if (out % 30 == 0) Log.i("BSagent", "decoded " + out);
             } catch (Throwable t) {
@@ -212,12 +230,26 @@ public class VideoDecoder {
     }
 
     boolean configure() {
+        MediaFormat f = MediaFormat.createVideoFormat("video/avc", sw, sh);
+        f.setByteBuffer("csd-0", ByteBuffer.wrap(sps));
+        f.setByteBuffer("csd-1", ByteBuffer.wrap(pps));
+        if (surfaceMode) {
+            try {
+                codec = MediaCodec.createDecoderByType("video/avc");
+                codec.configure(f, surface, null, 0);
+                codec.start();
+                configured = true;
+                Log.i("BSagent", "dec surface " + f.getString(MediaFormat.KEY_MIME));
+                return true;
+            } catch (Throwable t) {
+                Log.w("BSagent", "dec surface failed, bitmap path", t);
+                release();
+                surfaceMode = false;
+            }
+        }
         try {
-            MediaFormat f = MediaFormat.createVideoFormat("video/avc", 1280, 720);
             f.setInteger(MediaFormat.KEY_COLOR_FORMAT,
                     android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
-            f.setByteBuffer("csd-0", ByteBuffer.wrap(sps));
-            f.setByteBuffer("csd-1", ByteBuffer.wrap(pps));
             codec = MediaCodec.createByCodecName("OMX.google.h264.decoder");
             Log.i("BSagent", "dec codec " + codec.getName());
             // byte buffers: the omx software decoder cannot render into a surface
@@ -231,6 +263,17 @@ public class VideoDecoder {
             Log.e("BSagent", "dec configure", t);
             return false;
         }
+    }
+
+    void release() {
+        try {
+            if (codec != null) {
+                codec.stop();
+                codec.release();
+            }
+        } catch (Throwable ignored) {
+        }
+        codec = null;
     }
 
     static List<byte[]> split(byte[] d) {
@@ -260,13 +303,6 @@ public class VideoDecoder {
 
     public void stop() {
         running = false;
-        try {
-            if (codec != null) {
-                codec.stop();
-                codec.release();
-            }
-        } catch (Throwable ignored) {
-        }
-        codec = null;
+        release();
     }
 }

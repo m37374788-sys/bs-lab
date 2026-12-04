@@ -87,7 +87,8 @@ public class Net {
         int h = in.readUnsignedByte() | (in.readUnsignedByte() << 8);
         int rot = in.readUnsignedByte();
         int audio = in.readUnsignedByte();
-        return new int[]{w, h, rot, audio};
+        int codec = in.readUnsignedByte();   // 1 = jpeg frames, 0 = h264 stream
+        return new int[]{w, h, rot, audio, codec};
     }
 
     public void loop(Listener l) throws IOException {

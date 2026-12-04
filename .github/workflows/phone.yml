@@ -41,6 +41,15 @@ on:
       spoof:
         description: "1 = present a xiaomi fingerprint instead of redroid"
         default: "0"
+      h264:
+        description: "H.264 statt JPEG (1 = streaming, 0 = JPEG-Frames)"
+        default: "1"
+      fps:
+        description: "Bildrate 30 oder 60"
+        default: "30"
+      jq:
+        description: "JPEG quality / h264 detail 30..95"
+        default: "62"
       probe:
         description: "1 = attach debuggerd and collect native backtraces"
         default: "1"
@@ -205,7 +214,7 @@ jobs:
           else COMP=com.android.launcher3/.uioverrides.QuickstepLauncher; fi
           $A push remote/agent/agent.jar /data/local/tmp/bsagent.jar >/dev/null
           $A shell 'chmod 644 /data/local/tmp/bsagent.jar'
-          $A shell 'nohup env CLASSPATH=/data/local/tmp/bsagent.jar app_process / com.bsmod.remote.Agent bsagent ${{ inputs.bitrate }} ${{ inputs.audio }} '"$COMP"' 1 62 >/data/local/tmp/agent.log 2>&1 &'
+          $A shell 'nohup env CLASSPATH=/data/local/tmp/bsagent.jar app_process / com.bsmod.remote.Agent bsagent ${{ inputs.bitrate }} ${{ inputs.audio }} '"$COMP"' ${{ inputs.h264 == '1' && '0' || '1' }} ${{ inputs.jq }} ${{ inputs.fps }} >/data/local/tmp/agent.log 2>&1 &'
           sleep 2
           $A shell 'ps -A | grep -c app_process; cat /data/local/tmp/agent.log'
           $A forward tcp:5000 localabstract:bsagent
@@ -253,7 +262,7 @@ jobs:
             sleep 30
             if ! $A shell 'pidof app_process' >/dev/null 2>&1; then
               echo "agent died, restarting"
-              $A shell 'nohup env CLASSPATH=/data/local/tmp/bsagent.jar app_process / com.bsmod.remote.Agent bsagent ${{ inputs.bitrate }} ${{ inputs.audio }} '"$COMP"' 1 62 >>/data/local/tmp/agent.log 2>&1 &' || true
+              $A shell 'nohup env CLASSPATH=/data/local/tmp/bsagent.jar app_process / com.bsmod.remote.Agent bsagent ${{ inputs.bitrate }} ${{ inputs.audio }} '"$COMP"' ${{ inputs.h264 == '1' && '0' || '1' }} ${{ inputs.jq }} ${{ inputs.fps }} >>/data/local/tmp/agent.log 2>&1 &' || true
               $A forward tcp:5000 localabstract:bsagent || true
             fi
           done

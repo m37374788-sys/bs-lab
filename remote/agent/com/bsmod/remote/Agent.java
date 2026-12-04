@@ -58,7 +58,7 @@ public class Agent {
     static final int C_POINTER = 1, C_KEY = 2, C_TEXT = 3, C_SCROLL = 4, C_BITRATE = 5, C_QUALITY = 6, C_PING = 9;
 
     static final int W = 1280, H = 720, DPI = 240;
-    static final int FPS = 30;
+    static int fps = 30;
 
     static volatile OutputStream out;
     static final ReentrantLock wlock = new ReentrantLock();
@@ -88,6 +88,7 @@ public class Agent {
         if (args.length > 3 && !args[3].isEmpty()) component = args[3];
         if (args.length > 4) jpeg = !"0".equals(args[4]);
         if (args.length > 5) quality = Integer.parseInt(args[5]);
+        if (args.length > 6) fps = Math.max(10, Math.min(60, Integer.parseInt(args[6])));
         try {
             LocalServerSocket srv = new LocalServerSocket(sock);
             log("agent up " + Build.VERSION.RELEASE + " " + W + "x" + H);
@@ -125,9 +126,9 @@ public class Agent {
         // hello must be the first thing on the wire: nothing else may write before it
         wlock.lock();
         try {
-            ByteBuffer h = ByteBuffer.allocate(10).order(ByteOrder.LITTLE_ENDIAN);
+            ByteBuffer h = ByteBuffer.allocate(11).order(ByteOrder.LITTLE_ENDIAN);
             h.put("BSR1".getBytes()).putShort((short) W).putShort((short) H).put((byte) 0)
-                    .put((byte) (wantAudio ? 1 : 0));
+                    .put((byte) (wantAudio ? 1 : 0)).put((byte) (jpeg ? 1 : 0));
             o.write(h.array());
             o.flush();
         } finally {
@@ -298,14 +299,22 @@ public class Agent {
         volatile boolean wantCsd;
 
         ImageReader reader;
+        volatile android.view.Surface inSurface;
 
         static final int[] PRESET_H = {144, 240, 360, 480, 720, 1080};
         volatile int outH;
         volatile int jq = 60;
 
+        // h264 has no per-frame scaling here, so a preset maps to a bitrate step
+        static final int[] PRESET_BPS = {150_000, 400_000, 800_000, 1_500_000, 3_000_000, 6_000_000};
+
         void setQuality(int preset, int q) {
             outH = (preset >= 0 && preset < PRESET_H.length) ? PRESET_H[preset] : 0;
             jq = Math.max(30, Math.min(95, q));
+            if (!jpeg) {
+                int p = (preset >= 0 && preset < PRESET_BPS.length) ? PRESET_BPS[preset] : 3_000_000;
+                setBitrate((int) (p * (fps / 30.0) * (jq / 62.0)));
+            }
             log("quality " + outH + "p jq " + jq);
         }
 
@@ -321,12 +330,13 @@ public class Agent {
                 log("display " + vdId);
                 startGame(vdId);
                 log("jpeg " + quality);
+                idleWatch();
                 return;
             }
             MediaFormat f = MediaFormat.createVideoFormat("video/avc", W, H);
             f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
             f.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
-            f.setInteger(MediaFormat.KEY_FRAME_RATE, FPS);
+            f.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
             f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
             f.setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline);
             f.setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel41);
@@ -335,6 +345,7 @@ public class Agent {
             // the input surface only exists at configured state, and the codec must be
             // running before the display renders into it
             android.view.Surface input = codec.createInputSurface();
+            inSurface = input;
             codec.start();
             vd = createDisplay(input);
             try {
@@ -347,6 +358,7 @@ public class Agent {
             }
             th = new Thread(this, "venc");
             th.start();
+            idleWatch();
         }
 
         static android.content.Context context() throws Exception {
@@ -463,17 +475,48 @@ public class Agent {
         int skipped;
         int imgCount;
 
+        volatile long lastFrameAt;
+
+        void nudge() {
+            try {
+                android.view.Surface s = jpeg ? reader.getSurface() : null;
+                if (jpeg) {
+                    vd.setSurface(null);
+                    try { Thread.sleep(30); } catch (InterruptedException ignored) { }
+                    vd.setSurface(s);
+                } else {
+                    android.view.Surface in = inSurface;
+                    if (in == null) return;
+                    vd.setSurface(null);
+                    try { Thread.sleep(30); } catch (InterruptedException ignored) { }
+                    vd.setSurface(in);
+                }
+            } catch (Throwable t) {
+                log("nudge " + t);
+            }
+        }
+
+        void idleWatch() {
+            new Thread(() -> {
+                while (run) {
+                    try { Thread.sleep(700); } catch (InterruptedException e) { return; }
+                    if (System.currentTimeMillis() - lastFrameAt > 900) nudge();
+                }
+            }, "nudge").start();
+        }
+
         void onImage(ImageReader r) {
             Image img = null;
             try {
                 img = r.acquireLatestImage();
                 if (img == null) return;
                 long now = System.currentTimeMillis();
-                if (now - lastSent < 33) {
+                if (now - lastSent < 1000 / fps) {
                     skipped++;
                     return;
                 }
                 lastSent = now;
+                lastFrameAt = now;
                 byte[] jpg = Jpeg.encode(img, jq, outH);
                 if (imgCount++ % 30 == 0) log("jpeg frame " + imgCount + " " + jpg.length);
                 if (jpg != null && jpg.length > 0) video(4, jpg);
@@ -495,6 +538,7 @@ public class Agent {
                         continue;
                     }
                     if (idx < 0) continue;
+                    lastFrameAt = System.currentTimeMillis();
                     ByteBuffer buf = codec.getOutputBuffer(idx);
                     byte[] data = new byte[bi.size];
                     buf.position(bi.offset);

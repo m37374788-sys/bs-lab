@@ -30,6 +30,8 @@ public class MirrorActivity extends Activity {
 
     FrameLayout root;
     VideoView view;
+    VideoSurface surface;
+    boolean h264;
     LinearLayout chip;
     TextView status;
     View dot;
@@ -96,7 +98,17 @@ public class MirrorActivity extends Activity {
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
 
+        // h264 renders into a surface, jpeg frames into a bitmap view above it
+        surface = new VideoSurface(this);
+        surface.onReady(s -> {
+            VideoDecoder d = video;
+            if (d != null) d.setSurface(s);
+        });
+        root.addView(surface, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
         view = new VideoView(this);
+        view.setBackgroundColor(0);
         view.setOnTouchListener((v, e) -> {
             touch(e);
             return true;
@@ -172,10 +184,10 @@ public class MirrorActivity extends Activity {
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10));
-        panel.setBackground(Ui.round(ui.dp(22), 0xE6000000));
+        panel.setBackground(Ui.round(ui.dp(22), 0xF2101418));
         panel.setElevation(ui.dp(8));
 
-        TextView qcap = ui.text("КАЧЕСТВО", 10, 0xFF9AA3AE);
+        TextView qcap = ui.text("КАЧЕСТВО", 10, 0xFFB9C2CC);
         qcap.setTypeface(Typeface.DEFAULT_BOLD);
         qcap.setLetterSpacing(0.12f);
         qcap.setPadding(ui.dp(4), 0, 0, ui.dp(6));
@@ -200,7 +212,7 @@ public class MirrorActivity extends Activity {
         jrow.setPadding(ui.dp(4), ui.dp(12), ui.dp(4), 0);
         TextView jlab = ui.text("Детализация", 12, Color.WHITE);
         jrow.addView(jlab, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        jqLabel = ui.text("", 12, 0xFF8FA6FF);
+        jqLabel = ui.text("", 12, 0xFF9DB0FF);
         jqLabel.setTypeface(Typeface.DEFAULT_BOLD);
         jrow.addView(jqLabel);
         panel.addView(jrow);
@@ -208,8 +220,8 @@ public class MirrorActivity extends Activity {
         jqBar = new SeekBar(this);
         jqBar.setMax(65);
         jqBar.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), 0);
-        jqBar.getProgressDrawable().setTint(0xFF8FA6FF);
-        jqBar.getThumb().setTint(0xFF8FA6FF);
+        jqBar.getProgressDrawable().setTint(0xFF9DB0FF);
+        jqBar.getThumb().setTint(0xFF9DB0FF);
         jqBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar s, int p, boolean user) {
                 jq = 30 + p;
@@ -419,6 +431,7 @@ public class MirrorActivity extends Activity {
                 streamW = hello[0];
                 streamH = hello[1];
                 boolean hasAudio = hello[3] == 1;
+                h264 = hello[4] == 0;
                 attempt = 0;
                 err = "";
                 net.quality(qSel, jq);
@@ -524,13 +537,25 @@ public class MirrorActivity extends Activity {
     void startDecoder() {
         if (video != null) video.stop();
         video = new VideoDecoder();
-        video.setSink(view::push);
+        video.setSize(streamW, streamH);
+        if (h264) {
+            surface.setStream(streamW, streamH);
+            android.view.Surface s = surface.getHolder().getSurface();
+            if (s != null && s.isValid()) video.setSurface(s);
+        } else {
+            video.setSink(view::push);
+            view.setStream(streamW, streamH);
+        }
         video.setStats((w, hh, pts) -> uiHandler.post(() -> status.setText(String.format("%.0f fps", fps))));
-        view.setStream(streamW, streamH);
         ready = true;
     }
 
     float[] fit(int w, int h) {
+        if (h264 && surface.getWidth() > 0) {
+            // the surface is already aspect fit, so it is the video rect
+            float s = (float) surface.getWidth() / streamW;
+            return new float[]{surface.getLeft(), surface.getTop(), s};
+        }
         float s = Math.min((float) w / streamW, (float) h / streamH);
         return new float[]{(w - streamW * s) / 2f, (h - streamH * s) / 2f, s};
     }
