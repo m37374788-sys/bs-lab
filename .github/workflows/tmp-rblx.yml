@@ -172,6 +172,7 @@ jobs:
           set +e
           A="timeout 400 adb -s 127.0.0.1:5555"
           $A connect 127.0.0.1:5555
+          $A logcat -G 16M >/dev/null 2>&1
           cat > /tmp/tap.py <<'EOF'
           import re, sys
           x = open(sys.argv[1], encoding='utf-8', errors='ignore').read()
@@ -262,13 +263,22 @@ jobs:
           $A shell input tap 620 1190
           sleep 5
           $A exec-out screencap -p > out/play.png 2>/dev/null || true
-          for i in $(seq 1 40); do
+          for i in $(seq 1 25); do
             sleep 3
             $A exec-out screencap -p > out/arena.png 2>/dev/null || true
             sz=$(stat -c %s out/arena.png 2>/dev/null)
             echo "arena $i: ${sz:-0}" >> out/ui.txt
+            [ "${sz:-0}" -gt 120000 ] && [ "$i" -gt 4 ] && break
           done
           $A exec-out screencap -p > out/arena2.png 2>/dev/null || true
+          # баннер "Viewing full screen" закрывает кнопку RBX — убираем его
+          $A shell input tap 592 301
+          sleep 1
+          $A exec-out screencap -p > out/banner.png 2>/dev/null || true
+          # туториал "I'm ready!"
+          $A shell input tap 360 894
+          sleep 4
+          $A exec-out screencap -p > out/ready.png 2>/dev/null || true
           # ---- меню и воздушный прыжок
           BX=115; BY=203
           $A shell input tap $BX $BY
@@ -281,14 +291,15 @@ jobs:
           sleep 1
           $A exec-out screencap -p > out/panel2.png 2>/dev/null || true
           # прыжок: тап, затем второй тап в воздухе
-          $A shell input tap 360 420
+          $A shell input tap 360 430
           sleep 0.25
           $A exec-out screencap -p > out/jump1.png 2>/dev/null || true
-          $A shell input tap 360 420
+          $A shell input tap 360 430
           sleep 0.3
           $A exec-out screencap -p > out/jump2.png 2>/dev/null || true
           sleep 1
           $A exec-out screencap -p > out/jump3.png 2>/dev/null || true
+          echo "changeState lines: $($A logcat -d | grep -c changeState)" >> out/ui.txt
           grep -E 'RbxMod' logcat.txt > out/mod.txt 2>/dev/null || true
           $A logcat -d > out/log2.txt 2>/dev/null || true
       - name: upload
