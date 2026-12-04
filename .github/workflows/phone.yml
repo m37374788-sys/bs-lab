@@ -102,7 +102,7 @@ jobs:
               androidboot.redroid_width=1280 androidboot.redroid_height=720 \
               androidboot.redroid_dpi=240 androidboot.use_memfd=${{ inputs.memfd }} \
               androidboot.verifiedbootstate=green androidboot.flash.locked=1 \
-              androidboot.vbmeta.device_state=locked androidboot.veritymode=enforcing \\
+              androidboot.vbmeta.device_state=locked androidboot.veritymode=enforcing \
               >/tmp/run.out 2>/tmp/run.err || { echo "docker run: $(head -3 /tmp/run.err)"; return 1; }
             for i in $(seq 1 60); do
               sleep 3
