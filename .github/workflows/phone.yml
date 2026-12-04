@@ -204,14 +204,20 @@ jobs:
           mkdir -p out
           $A shell 'cat /data/local/tmp/agent.log' > out/agent.log 2>&1 || true
           $A shell 'cat /data/local/tmp/bt.txt' > out/bt.txt 2>&1 || true
-          $A shell 'ls -l /data/local/tmp/pfx; ls -l /data/local/tmp/bs.log /sdcard/bs.log 2>/dev/null; cat /data/local/tmp/pfx/maps.txt 2>/dev/null' > out/pfx.txt 2>&1 || true
-          $A shell 'cat /data/local/tmp/pfx/bs.log /data/local/tmp/bs.log /sdcard/bs.log 2>/dev/null' > out/bs.log 2>&1 || true
           $A logcat -d -v threadtime > out/logcat.txt 2>&1 || true
           $A shell 'dumpsys dropbox --print data_app_anr' > out/anr.txt 2>&1 || true
           $A shell 'ps -A -o PID,%CPU,RSS,NAME | grep -iE brawl' > out/ps2.txt 2>&1 || true
           $A root >/dev/null 2>&1 || true
           sleep 4
           adb connect 127.0.0.1:5555 >/dev/null 2>&1 || true
+          for i in $(seq 1 20); do
+            case "$($A shell id 2>/dev/null | tr -d '\r')" in *uid=0*) break;; esac
+            sleep 2
+          done
+          # libbsmod's own records and maps: 0600 as the app uid, so root reads them
+          $A shell 'ls -l /data/local/tmp/pfx' > out/pfx.txt 2>&1 || true
+          $A shell 'cat /data/local/tmp/pfx/maps.txt' >> out/pfx.txt 2>&1 || true
+          $A shell 'cat /data/local/tmp/pfx/bs.log' > out/bs.log 2>&1 || true
           $A shell 'cat /data/tombstones/tombstone_* 2>/dev/null' > out/tombstones.txt 2>&1 || true
           $A shell 'getprop' > out/props.txt 2>&1 || true
           $A shell 'getconf PAGESIZE; uname -a' > out/host.txt 2>&1 || true
