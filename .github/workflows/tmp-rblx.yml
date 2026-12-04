@@ -218,7 +218,8 @@ jobs:
             esac
           done
           # ---- вход в аккаунт
-          tap_of 'text="Sign In"'
+          # UI Roblox рисует сам в SurfaceView, uiautomator её не видит: только координаты
+          $A shell input tap 360 1120
           sleep 4
           $A exec-out screencap -p > out/login.png 2>/dev/null || true
           tap_field 0
