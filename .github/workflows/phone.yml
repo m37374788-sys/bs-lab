@@ -135,6 +135,9 @@ jobs:
               $A push "$GITHUB_WORKSPACE/remote/probe.sh" /data/local/tmp/probe.sh || true
               $A shell 'chmod 755 /data/local/tmp/probe.sh' || true
             fi
+            # redroid boots permissive; packers commonly treat that (and the
+            # disabled seccomp filter) as an emulator tell
+            $A shell 'setenforce 1 2>/dev/null; getenforce' > "$OUT/selinux.txt" 2>&1 || true
             $A shell 'am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' || true
             if [ "${{ inputs.probe }}" = "1" ]; then
               $A shell 'nohup sh /data/local/tmp/probe.sh > /data/local/tmp/bt.txt 2>&1 &' || true
@@ -148,7 +151,7 @@ jobs:
             $A shell 'dumpsys window | grep -E "mCurrentFocus|mFocusedApp"' > "$OUT/focus.txt" 2>&1 || true
             $A shell 'dumpsys dropbox --print data_app_anr' > "$OUT/anr_warm.txt" 2>&1 || true
             $A shell 'ps -A -o PID,PPID,%CPU,RSS,NAME | grep -i brawl' > "$OUT/game_ps.txt" 2>&1 || true
-            $A shell 'am force-stop com.supercell.brawlstars' || true
+            $A shell 'am force-stop com.supercell.brawlstars; setenforce 0' || true
           fi
       - name: agent
         run: |
