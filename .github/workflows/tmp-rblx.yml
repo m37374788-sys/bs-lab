@@ -64,7 +64,8 @@ jobs:
           ls -l mod.apk >> out/abi.txt
           $A install -r -g mod.apk > out/install.txt 2>&1 || $A install -r mod.apk >> out/install.txt 2>&1
           tail -3 out/install.txt
-          $A shell appops set com.roblox.client SYSTEM_ALERT_WINDOW allow || true
+          $A shell appops set --uid com.roblox.client SYSTEM_ALERT_WINDOW allow || true
+          $A shell appops get com.roblox.client SYSTEM_ALERT_WINDOW > out/appops.txt 2>&1 || true
           $A shell pm grant com.roblox.client android.permission.POST_NOTIFICATIONS || true
           if $A shell pm list packages | grep -q com.roblox.client; then echo INSTALLED > out/state.txt; else echo NOT_INSTALLED > out/state.txt; fi
           $A shell am force-stop com.roblox.client || true
@@ -92,14 +93,15 @@ jobs:
           XY=$(cat out/tap.txt)
           echo "tap overlay toggle at $XY" >> out/tap.txt
           [ -n "$XY" ] && $A shell input tap $XY
-          sleep 3
-          $A shell input keyevent 4
-          sleep 25
-          for k in 5 10 20 30 40; do
+          sleep 2
+          $A shell appops get com.roblox.client SYSTEM_ALERT_WINDOW >> out/appops.txt 2>&1 || true
+          # вернуть Roblox на передний план вместо BACK
+          $A shell am start -n com.roblox.client/com.roblox.client.startup.ActivitySplash
+          sleep 20
+          for k in 5 10 20 30; do
             sleep $(( k == 5 ? 5 : 10 ))
-            pid=$($A shell "ps -A | grep -m1 com.roblox.client | awk '{print \$2}'" | tr -d '\r')
             $A exec-out screencap -p > out/s$k.png 2>/dev/null || true
-            echo "t$k pid=$pid" >> out/live.txt
+            echo "t$k $(cat out/appops.txt | tr '\n' ' ')" >> out/live.txt
           done
           sleep ${{ inputs.settle }}
           $A exec-out screencap -p > out/final.png 2>/dev/null || true
