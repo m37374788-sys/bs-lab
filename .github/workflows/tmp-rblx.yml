@@ -101,6 +101,19 @@ jobs:
             echo "field $1 -> $XY" >> out/ui.txt
             [ -n "$XY" ] && $A shell input tap $XY
           }
+          tap_text() {
+            $A shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
+            $A pull /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1
+            cp /tmp/u.xml out/menu.xml 2>/dev/null
+            XY=$(python3 /tmp/tap.py /tmp/u.xml "$1")
+            if [ -n "$XY" ]; then
+              echo "tap '$1' -> $XY" >> out/ui.txt
+              $A shell input tap $XY
+            else
+              echo "tap '$1' -> запасные $2,$3" >> out/ui.txt
+              $A shell input tap $2 $3
+            fi
+          }
           tap_of() {
             $A shell uiautomator dump /sdcard/t.xml >/dev/null 2>&1
             $A pull /sdcard/t.xml out/t.xml >/dev/null 2>&1
@@ -206,6 +219,19 @@ jobs:
             echo "field $1 -> $XY" >> out/ui.txt
             [ -n "$XY" ] && $A shell input tap $XY
           }
+          tap_text() {
+            $A shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
+            $A pull /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1
+            cp /tmp/u.xml out/menu.xml 2>/dev/null
+            XY=$(python3 /tmp/tap.py /tmp/u.xml "$1")
+            if [ -n "$XY" ]; then
+              echo "tap '$1' -> $XY" >> out/ui.txt
+              $A shell input tap $XY
+            else
+              echo "tap '$1' -> запасные $2,$3" >> out/ui.txt
+              $A shell input tap $2 $3
+            fi
+          }
           tap_of() {
             $A shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
             $A pull /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1
@@ -287,12 +313,11 @@ jobs:
             [ "${sz:-0}" -gt 100000 ] && [ "$i" -gt 3 ] && break
           done
           # ---- меню
-          BX=115; BY=203
-          $A shell input tap $BX $BY
+          tap_text 'text="RBX"' 47 168
           sleep 2
           $A exec-out screencap -p > out/panel.png 2>/dev/null || true
           # строка "Воздушный прыжок"
-          $A shell input tap 200 300
+          tap_text 'text="Воздушный прыжок"' 200 300
           sleep 1
           $A exec-out screencap -p > out/toggle.png 2>/dev/null || true
           # ---- прыжки: земля, затем тап в воздухе
@@ -310,7 +335,7 @@ jobs:
           grep -c 'воздушный прыжок' out/log_jump.txt >> out/ui.txt
           $A exec-out screencap -p > out/status.png 2>/dev/null || true
           # перетаскивание открытой панели: тянем заголовок
-          $A shell input swipe 130 260 430 700 600
+          $A shell input swipe 150 250 430 720 700
           sleep 1
           $A exec-out screencap -p > out/drag.png 2>/dev/null || true
           echo "changeState lines: $($A logcat -d | grep -c changeState)" >> out/ui.txt
