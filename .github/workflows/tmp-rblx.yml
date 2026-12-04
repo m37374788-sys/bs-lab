@@ -30,7 +30,7 @@ jobs:
           docker pull -q redroid/redroid:14.0.0-latest
           docker info --format '{{.MemTotal}} {{.NCPU}}' > out/host.txt 2>&1
           ls -l /dev/kvm >> out/host.txt 2>&1
-          ls /dev/kvm >/dev/null 2>&1 && echo kvm=yes || echo kvm=no (redroid uses the host kernel anyway)
+          ls /dev/kvm >/dev/null 2>&1 && echo kvm=yes || echo kvm=no
           ok=0
           for try in 1 2 3; do
             docker rm -f redroid >/dev/null 2>&1
