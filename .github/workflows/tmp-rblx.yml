@@ -1,0 +1,95 @@
+name: tmp-rblx
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "URL модового Roblox APK"
+        default: "https://dl.weak-elm.boxd.sh/rbxmod.apk"
+      settle:
+        description: "секунд до снимков"
+        default: "70"
+jobs:
+  r:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq android-tools-adb curl
+      - name: binder
+        run: |
+          sudo modprobe binder_linux
+          sudo mkdir -p /dev/binderfs
+          sudo mount -t binder binder /dev/binderfs
+      - name: redroid
+        run: |
+          docker pull redroid/redroid:14.0.0-latest
+          docker run -d --name redroid --privileged \
+            -v /dev/binderfs:/dev/binderfs \
+            -p 127.0.0.1:5555:5555 --memory 6g \
+            redroid/redroid:14.0.0-latest \
+            androidboot.redroid_gpu_mode=guest \
+            androidboot.redroid_width=1280 androidboot.redroid_height=720 \
+            androidboot.redroid_dpi=240 androidboot.use_memfd=true
+          for i in $(seq 1 50); do
+            sleep 4
+            s=$(timeout 10 docker exec redroid getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+            [ "$s" = "1" ] && break
+          done
+          [ "$(timeout 10 docker exec redroid getprop sys.boot_completed | tr -d '\r')" = "1" ] || exit 1
+      - name: run
+        run: |
+          A="timeout 400 adb -s 127.0.0.1:5555"
+          timeout 20 adb connect 127.0.0.1:5555
+          timeout 60 adb -s 127.0.0.1:5555 wait-for-device
+          $A root || true
+          sleep 6
+          mkdir -p out
+          $A shell getprop ro.product.cpu.abilist > out/abi.txt
+          $A shell getprop ro.zygote >> out/abi.txt
+          curl -sL -o mod.apk "${{ inputs.url }}"
+          ls -l mod.apk >> out/abi.txt
+          $A install -r -g mod.apk > out/install.txt 2>&1 || $A install -r mod.apk >> out/install.txt 2>&1
+          tail -3 out/install.txt
+          $A shell appops set com.roblox.client SYSTEM_ALERT_WINDOW allow || true
+          $A shell pm grant com.roblox.client android.permission.POST_NOTIFICATIONS || true
+          if $A shell pm list packages | grep -q com.roblox.client; then echo INSTALLED > out/state.txt; else echo NOT_INSTALLED > out/state.txt; fi
+          $A shell am force-stop com.roblox.client || true
+          $A logcat -c || true
+          $A unroot || true
+          sleep 8
+          $A shell am start -n com.roblox.client/com.roblox.client.startup.ActivitySplash > out/am.txt 2>&1
+          for k in 5 10 20 30 40; do
+            sleep $(( k == 5 ? 5 : 10 ))
+            $A shell "pidof com.roblox.client" > /tmp/pid.txt 2>&1
+            $A exec-out screencap -p > out/s$k.png 2>/dev/null || true
+            echo "t$k $(cat /tmp/pid.txt)" >> out/live.txt
+          done
+          sleep ${{ inputs.settle }}
+          $A exec-out screencap -p > out/final.png 2>/dev/null || true
+          $A shell "ps -A | grep -i roblox" > out/ps.txt 2>&1
+          $A shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' > out/focus.txt 2>&1
+          $A shell 'su 0 ls /proc/$(pidof com.roblox.client)/maps' > out/maps.txt 2>&1 || true
+          $A shell 'su 0 grep -c "libroblox.so" /proc/$(pidof com.roblox.client)/maps' >> out/maps.txt 2>&1 || true
+          $A logcat -d -v threadtime > out/logcat.txt 2>/dev/null || true
+          $A shell 'su 0 cat /data/tombstones/$(ls /data/tombstones | tail -1)' > out/tomb.txt 2>&1 || true
+      - name: ui
+        run: |
+          A="timeout 400 adb -s 127.0.0.1:5555"
+          $A connect 127.0.0.1:5555 || true
+          $A shell input tap 40 160 || true
+          sleep 4
+          $A exec-out screencap -p > out/panel.png 2>/dev/null || true
+          $A shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 || true
+          $A pull /sdcard/u.xml out/u.xml >/dev/null 2>&1 || true
+          $A shell input tap 250 260 || true
+          sleep 3
+          $A exec-out screencap -p > out/toggle.png 2>/dev/null || true
+          $A logcat -d -v threadtime | grep -iE 'RbxMod|libmod|mod.so|roblox' > out/log2.txt 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rblx
+          path: out/
