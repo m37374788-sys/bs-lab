@@ -26,7 +26,10 @@ jobs:
       - name: redroid
         run: |
           set +e
+          mkdir -p out
           docker pull -q redroid/redroid:14.0.0-latest
+          docker info --format '{{.MemTotal}} {{.NCPU}}' > out/host.txt 2>&1
+          ls -l /dev/kvm >> out/host.txt 2>&1
           ok=0
           for try in 1 2 3; do
             docker rm -f redroid >/dev/null 2>&1
@@ -48,7 +51,9 @@ jobs:
               break
             fi
             echo "try $try failed"
-            docker logs --tail 15 redroid 2>&1 | tail -15
+            docker inspect -f '{{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}}' redroid >> out/boot.txt 2>&1
+            docker logs --tail 40 redroid >> out/boot.txt 2>&1
+            tail -5 out/boot.txt
           done
           [ "$ok" = "1" ] || exit 1
       - name: run
