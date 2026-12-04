@@ -127,11 +127,6 @@ jobs:
       - name: connect and prep
         run: |
           set -e
-          # adbd restarts on 'adb root' and on the key reload below, and the device
-          # flips to offline for a few seconds each time: wait it out instead of
-          # letting a single 'wait-for-device' kill the job
-          # adb has no timeouts of its own: a connect to a half-open socket parks the
-          # server and every later call queues behind it, so bound every call
           # adb has no timeouts of its own: a connect to a half-open socket parks the
           # server and every later call queues behind it, so bound every call
           wait_dev() {
@@ -150,25 +145,21 @@ jobs:
             done
             echo "::error::device never came back"; return 1
           }
+          # root work goes through the container instead of 'adb root': that restarts
+          # adbd too, and every restart drops the connection for a while
+          dx() { timeout 30 docker exec redroid sh -c "$1"; }
           t0=$SECONDS
           timeout 30 adb connect 127.0.0.1:5555 || true
           wait_dev
           A="timeout 400 adb -s 127.0.0.1:5555"
-          # a user build with ro.debuggable=0 refuses adb root: bound and ignore
-          timeout 20 adb -s 127.0.0.1:5555 root || true
-          wait_dev
-          local_deadline=$((SECONDS + 40))
-          until [ $SECONDS -ge $local_deadline ]; do
-            case "$(timeout 10 adb -s 127.0.0.1:5555 shell id 2>/dev/null | tr -d '\r')" in *uid=0*) break;; esac
-          done
           # /data/local/tmp is 0771: a normal app cannot write there, and libbsmod
           # logs its fault records next to itself
-          $A shell 'chmod 777 /data/local/tmp; mkdir -p /data/local/tmp/pfx; chmod 777 /data/local/tmp/pfx' || true
+          dx 'chmod 777 /data/local/tmp; mkdir -p /data/local/tmp/pfx; chmod 777 /data/local/tmp/pfx' || true
           # the builder's adb session comes in through the tunnel: authorise its key
+          # and bounce adbd once so it re-reads adb_keys
           if [ -n "${{ secrets.ADB_PUB }}" ]; then
-            $A shell "mkdir -p /data/misc/adb; printf '%s\n' '${{ secrets.ADB_PUB }}' >> /data/misc/adb/adb_keys; chmod 640 /data/misc/adb/adb_keys"
-            $A shell 'setprop service.adb.tcp.port 5555' || true
-            timeout 30 $A shell 'setprop ctl.restart adbd' || timeout 30 $A shell 'stop adbd; sleep 1; start adbd' || true
+            dx "mkdir -p /data/misc/adb; touch /data/misc/adb/adb_keys; grep -qF '${{ secrets.ADB_PUB }}' /data/misc/adb/adb_keys || printf '%s\\n' '${{ secrets.ADB_PUB }}' >> /data/misc/adb/adb_keys; chmod 640 /data/misc/adb/adb_keys" || true
+            dx 'setprop service.adb.tcp.port 5555; setprop ctl.restart adbd' || true
             wait_dev
           fi
           $A shell 'svc power stayon true'
