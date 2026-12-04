@@ -46,11 +46,17 @@ jobs:
           fi
       - name: run
         run: |
+          set +e
           A="timeout 400 adb -s 127.0.0.1:5555"
           timeout 20 adb connect 127.0.0.1:5555
           timeout 60 adb -s 127.0.0.1:5555 wait-for-device
-          $A root || true
-          sleep 6
+          for i in $(seq 1 20); do
+            [ "$($A shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break
+            sleep 3
+          done
+          $A root
+          sleep 8
+          $A wait-for-device
           mkdir -p out
           $A shell getprop ro.product.cpu.abilist > out/abi.txt
           $A shell getprop ro.zygote >> out/abi.txt
@@ -82,6 +88,7 @@ jobs:
           $A shell 'su 0 cat /data/tombstones/$(ls /data/tombstones | tail -1)' > out/tomb.txt 2>&1 || true
       - name: ui
         run: |
+          set +e
           A="timeout 400 adb -s 127.0.0.1:5555"
           $A connect 127.0.0.1:5555 || true
           $A shell input tap 40 160 || true
