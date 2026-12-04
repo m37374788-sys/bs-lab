@@ -1,0 +1,15 @@
+name: kvm
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04-arm, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: |
+          echo "runner: ${{ matrix.os }}"
+          ls -l /dev/kvm || echo NO_KVM
+          nproc
