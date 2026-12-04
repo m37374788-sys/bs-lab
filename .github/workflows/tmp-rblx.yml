@@ -159,10 +159,10 @@ jobs:
           $A shell input tap 115 203
           sleep 3
           $A exec-out screencap -p > out/panel.png 2>/dev/null || true
-          $A shell input tap 280 290
+          $A shell input tap 356 326
           sleep 3
           $A exec-out screencap -p > out/toggle.png 2>/dev/null || true
-          $A shell input tap 280 360
+          $A shell input tap 352 390
           sleep 2
           $A exec-out screencap -p > out/toggle2.png 2>/dev/null || true
           $A logcat -d -v threadtime | grep -iE 'RbxMod|libmod' > out/log2.txt 2>/dev/null || true
