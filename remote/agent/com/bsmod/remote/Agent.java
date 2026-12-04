@@ -604,7 +604,8 @@ public class Agent {
                         // a client may attach after the config buffer went out, and a
                         // decoder that never sees SPS/PPS waits forever: repeat it
                         if (key && !cfg && csd != null) csdOut();
-                        video(cfg ? 3 : (key ? 1 : 0), data);
+                        if (cfg) csdOut();
+                        else video(key ? 1 : 0, data);
                         if (++n % 60 == 0) log("frames " + n);
                     }
                     c.releaseOutputBuffer(idx, false);
