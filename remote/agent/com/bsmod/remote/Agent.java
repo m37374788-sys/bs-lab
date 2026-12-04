@@ -348,6 +348,26 @@ public class Agent {
             }
         }
 
+        /** the encoder must inline the parameter sets in every IDR */
+        void wantInlineParams(MediaFormat f) {
+            try {
+                f.setInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES, 1);
+            } catch (Throwable t) {
+                try { f.setInteger("prepend-sps-pps-to-idr-frames", 1); } catch (Throwable ignored) { }
+            }
+        }
+
+        /** a first frame that is not an IDR leaves the client black: ask again */
+        void kickStart() {
+            new Thread(() -> {
+                for (int i = 0; i < 6; i++) {
+                    try { Thread.sleep(400); } catch (InterruptedException e) { return; }
+                    if (csd != null) return;
+                    syncFrame();
+                }
+            }, "kick").start();
+        }
+
         void syncFrame() {
             try {
                 android.os.Bundle b = new android.os.Bundle();
@@ -384,6 +404,7 @@ public class Agent {
                 f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
                 f.setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline);
                 f.setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel41);
+                wantInlineParams(f);
                 MediaCodec c = MediaCodec.createEncoderByType("video/avc");
                 c.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
                 android.view.Surface in = c.createInputSurface();
@@ -396,6 +417,7 @@ public class Agent {
                 vd.setSurface(in);
                 lastFrameAt = 0;
                 syncFrame();
+                kickStart();
             } catch (Throwable t) {
                 log("resize " + t);
             }
@@ -423,6 +445,7 @@ public class Agent {
             f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
             f.setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline);
             f.setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel41);
+            wantInlineParams(f);
             codec = MediaCodec.createEncoderByType("video/avc");
             codec.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
             // the input surface only exists at configured state, and the codec must be
@@ -442,6 +465,7 @@ public class Agent {
             th = new Thread(this, "venc");
             th.start();
             syncFrame();
+            kickStart();
             idleWatch();
         }
 
