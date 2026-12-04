@@ -72,6 +72,8 @@ jobs:
           sudo modprobe binder_linux
           sudo mkdir -p /dev/binderfs
           sudo mount -t binder binder /dev/binderfs
+          mount | grep -q binderfs || { echo "::error::binderfs not mounted"; exit 1; }
+          ls -l /dev/binderfs | head -3
       - name: props
         run: |
           docker pull ${{ inputs.image }} >/dev/null
@@ -87,9 +89,7 @@ jobs:
           { echo "HOST KVM"; ls -l /dev/kvm; grep -c -E "vmx|svm" /proc/cpuinfo; nproc; free -m | head -2; } 2>&1 || true
       - name: redroid
         run: |
-          # some runners hand out the KVM device late
-          for i in $(seq 1 18); do [ -e /dev/kvm ] && break; sleep 5; done
-          [ -e /dev/kvm ] || { echo "::error::no /dev/kvm on this runner"; exit 1; }
+          # redroid runs as a container: /dev/kvm is not required here
           docker pull ${{ inputs.image }} >/dev/null
           boot() {
             docker rm -f redroid >/dev/null 2>&1 || true
