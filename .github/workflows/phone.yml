@@ -131,11 +131,16 @@ jobs:
           # flips to offline for a few seconds each time: wait it out instead of
           # letting a single 'wait-for-device' kill the job
           wait_dev() {
+            # once adbd drops, the server parks the device as offline and a plain
+            # 'adb connect' answers 'already connected', so force a new socket
             for i in $(seq 1 40); do
+              adb disconnect 127.0.0.1:5555 >/dev/null 2>&1 || true
               adb connect 127.0.0.1:5555 >/dev/null 2>&1 || true
-              if [ "$(timeout 10 adb -s 127.0.0.1:5555 get-state 2>/dev/null | tr -d '\r')" = "device" ]; then
-                if timeout 10 adb -s 127.0.0.1:5555 shell true >/dev/null 2>&1; then return 0; fi
+              ST="$(timeout 10 adb -s 127.0.0.1:5555 get-state 2>&1 | tr -d '\r')"
+              if [ "$ST" = "device" ] && timeout 10 adb -s 127.0.0.1:5555 shell true >/dev/null 2>&1; then
+                echo "device ok on attempt $i"; return 0
               fi
+              case $i in 5|10|20) echo "still $ST on attempt $i";; esac
               sleep 3
             done
             echo "::error::device never came back"; return 1
