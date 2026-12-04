@@ -297,6 +297,7 @@ public class Agent {
         Thread th;
         volatile boolean run = true;
         volatile boolean wantCsd;
+        volatile byte[] csd;
 
         ImageReader reader;
         volatile android.view.Surface inSurface;
@@ -545,7 +546,11 @@ public class Agent {
                     buf.get(data);
                     boolean cfg = (bi.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0;
                     boolean key = (bi.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0 || cfg;
+                    if (cfg) csd = data;
                     if (data.length > 0) {
+                        // a client may attach after the config buffer went out, and a
+                        // decoder that never sees SPS/PPS waits forever: repeat it
+                        if (key && !cfg && csd != null) video(2, csd);
                         video(cfg ? 3 : (key ? 1 : 0), data);
                         if (++n % 60 == 0) log("frames " + n);
                     }

@@ -32,6 +32,7 @@ public class MirrorActivity extends Activity {
     VideoView view;
     VideoSurface surface;
     boolean h264;
+    byte[] csd;
     LinearLayout chip;
     TextView status;
     View dot;
@@ -462,6 +463,9 @@ public class MirrorActivity extends Activity {
                         if ((flags & 4) != 0) {
                             Bitmap b = BitmapFactory.decodeByteArray(data, 0, data.length);
                             if (b != null) view.push(b);
+                        } else if ((flags & 2) != 0) {
+                            csd = data;
+                            if (video != null) video.feed(data, flags);
                         } else if (video != null) {
                             video.feed(data, flags);
                         }
@@ -547,6 +551,7 @@ public class MirrorActivity extends Activity {
             view.setStream(streamW, streamH);
         }
         video.setStats((w, hh, pts) -> uiHandler.post(() -> status.setText(String.format("%.0f fps", fps))));
+        if (csd != null) video.feed(csd, 2);
         ready = true;
     }
 
