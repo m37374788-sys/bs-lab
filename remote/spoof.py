@@ -19,25 +19,42 @@ while argv and argv[0].startswith("--"):
     else:
         argv = argv[1:]
 
-FP = "Xiaomi/venus/venus:13/TKQ1.221013.002/V14.0.6.0.TKBEUXM:user/release-keys"
-DESC = "venus-user 13 TKQ1.221013.002 V14.0.6.0.TKBEUXM release-keys"
-ID = "TKQ1.221013.002"
+# Two profiles: "xiaomi" (a 32+64bit device, for the normal images) and "pixel8"
+# (64-bit only, for the *_64only images, whose abilist has no 32-bit entry).
+PROFILES = {
+    "xiaomi": dict(
+        fp="Xiaomi/venus/venus:13/TKQ1.221013.002/V14.0.6.0.TKBEUXM:user/release-keys",
+        desc="venus-user 13 TKQ1.221013.002 V14.0.6.0.TKBEUXM release-keys",
+        dev="venus", brand="Xiaomi", model="M2102K1G", board="kona",
+        socm="QTI", soc="SM8250", api="30",
+    ),
+    "pixel8": dict(
+        fp="google/shiba/shiba:15/AP4A.250105.002/12957676:user/release-keys",
+        desc="shiba-user 15 AP4A.250105.002 12957676 release-keys",
+        dev="shiba", brand="google", model="Pixel 8", board="zuma",
+        socm="Google", soc="Tensor G3", api="34",
+    ),
+}
+
+prof = PROFILES[sys.argv[1]] if sys.argv[1] in PROFILES else PROFILES["xiaomi"]
+FP, DESC = prof["fp"], prof["desc"]
+ID = FP.split("/")[3]
 
 PARTS = ["system", "vendor", "odm", "product", "system_ext", "system_dlkm"]
 
 vals = {}
 
 for part in PARTS:
-    vals["ro.product.%s.brand" % part] = "Xiaomi"
-    vals["ro.product.%s.device" % part] = "venus"
-    vals["ro.product.%s.manufacturer" % part] = "Xiaomi"
-    vals["ro.product.%s.model" % part] = "M2102K1G"
-    vals["ro.product.%s.name" % part] = "venus"
+    vals["ro.product.%s.brand" % part] = prof["brand"]
+    vals["ro.product.%s.device" % part] = prof["dev"]
+    vals["ro.product.%s.manufacturer" % part] = prof["brand"]
+    vals["ro.product.%s.model" % part] = prof["model"]
+    vals["ro.product.%s.name" % part] = prof["dev"]
     vals["ro.%s.build.fingerprint" % part] = FP
     vals["ro.%s.build.description" % part] = DESC
     vals["ro.%s.build.id" % part] = ID
-    vals["ro.%s.build.flavor" % part] = "venus-user"
-    vals["ro.%s.build.product" % part] = "venus"
+    vals["ro.%s.build.flavor" % part] = prof["dev"] + "-user"
+    vals["ro.%s.build.product" % part] = prof["dev"]
     vals["ro.%s.build.tags" % part] = "release-keys"
     vals["ro.%s.build.type" % part] = "user"
 
@@ -45,11 +62,11 @@ for part in PARTS:
 # ro.board.platform empty and reports the container's own level otherwise.
 vals.update(
     {
-        "ro.board.platform": "kona",
-        "ro.soc.manufacturer": "QTI",
-        "ro.soc.model": "SM8250",
-        "ro.product.first_api_level": "30",
-        "ro.vendor.api_level": "30",
+        "ro.board.platform": prof["board"],
+        "ro.soc.manufacturer": prof["socm"],
+        "ro.soc.model": prof["soc"],
+        "ro.product.first_api_level": prof["api"],
+        "ro.vendor.api_level": prof["api"],
     }
 )
 
@@ -59,20 +76,23 @@ vals.update(
         "ro.build.fingerprint": FP,
         "ro.build.description": DESC,
         "ro.build.id": ID,
-        "ro.build.flavor": "venus-user",
-        "ro.build.product": "venus",
+        "ro.build.flavor": prof["dev"] + "-user",
+        "ro.build.product": prof["dev"],
         "ro.build.tags": "release-keys",
         "ro.build.type": "user",
-        "ro.product.brand": "Xiaomi",
-        "ro.product.device": "venus",
-        "ro.product.manufacturer": "Xiaomi",
-        "ro.product.model": "M2102K1G",
-        "ro.product.name": "venus",
+        "ro.product.brand": prof["brand"],
+        "ro.product.device": prof["dev"],
+        "ro.product.manufacturer": prof["brand"],
+        "ro.product.model": prof["model"],
+        "ro.product.name": prof["dev"],
     }
 )
 
 if dbg is not None:
     vals["ro.debuggable"] = dbg
+
+if argv and argv[0] in PROFILES:
+    argv = argv[1:]
 
 for path in argv:
     lines = open(path, errors="replace").read().splitlines()

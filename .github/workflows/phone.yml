@@ -29,6 +29,9 @@ on:
       image:
         description: "redroid image tag"
         default: "redroid/redroid:14.0.0-latest"
+      profile:
+        description: "spoof profile: xiaomi or pixel8"
+        default: "xiaomi"
       dbg:
         description: "ro.debuggable value to write when spoofing"
         default: "1"
@@ -64,7 +67,7 @@ jobs:
           docker cp bp:/system/build.prop /tmp/build.prop
           docker rm bp >/dev/null
           if [ "${{ inputs.spoof }}" = "1" ]; then
-            python3 "$GITHUB_WORKSPACE/remote/spoof.py" --debuggable ${{ inputs.dbg }} /tmp/build.prop
+            python3 "$GITHUB_WORKSPACE/remote/spoof.py" "${{ inputs.profile }}" --debuggable ${{ inputs.dbg }} /tmp/build.prop
           fi
           grep -a "fingerprint" /tmp/build.prop || true
       - name: host caps
@@ -94,7 +97,8 @@ jobs:
           timeout 30 adb connect 127.0.0.1:5555
           timeout 60 adb -s 127.0.0.1:5555 wait-for-device
           A="timeout 400 adb -s 127.0.0.1:5555"
-          $A root || true
+          # a user build with ro.debuggable=0 refuses adb root: bound and ignore
+          timeout 20 adb -s 127.0.0.1:5555 root || true
           sleep 4
           for i in $(seq 1 20); do
             adb connect 127.0.0.1:5555 >/dev/null 2>&1
@@ -103,7 +107,7 @@ jobs:
           done
           # /data/local/tmp is 0771: a normal app cannot write there, and libbsmod
           # logs its fault records next to itself
-          $A shell 'chmod 777 /data/local/tmp; mkdir -p /data/local/tmp/pfx; chmod 777 /data/local/tmp/pfx'
+          $A shell 'chmod 777 /data/local/tmp; mkdir -p /data/local/tmp/pfx; chmod 777 /data/local/tmp/pfx' || true
           $A shell 'svc power stayon true'
           $A shell 'settings put system screen_off_timeout 2147483647'
           $A shell 'settings put global window_animation_scale 0'
