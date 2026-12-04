@@ -222,17 +222,24 @@ jobs:
           $A shell input tap 360 1120
           sleep 4
           $A exec-out screencap -p > out/login.png 2>/dev/null || true
-          tap_field 0
+          $A shell input tap 360 262
           sleep 1
           $A shell input text 'liimon4ikkam'
-          sleep 1
-          tap_field 1
+          sleep 2
+          $A exec-out screencap -p > out/login1.png 2>/dev/null || true
+          $A shell input tap 360 370
+          sleep 5
+          $A exec-out screencap -p > out/login2.png 2>/dev/null || true
+          $A shell input tap 360 262
           sleep 1
           $A shell "input text '87654Q@E'"
-          sleep 1
-          $A exec-out screencap -p > out/login2.png 2>/dev/null || true
+          sleep 2
+          $A exec-out screencap -p > out/login3.png 2>/dev/null || true
           $A shell input keyevent 111
-          tap_of 'text="Log In"'
+          sleep 1
+          $A shell input tap 360 370
+          sleep 6
+          $A exec-out screencap -p > out/login4.png 2>/dev/null || true
           for i in $(seq 1 30); do
             sleep 3
             $A exec-out screencap -p > out/home.png 2>/dev/null || true
