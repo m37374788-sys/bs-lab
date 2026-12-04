@@ -476,7 +476,7 @@ public class MirrorActivity extends Activity {
                         } else if ((flags & 2) != 0 && data.length > 4) {
                             int nw = (data[0] & 0xFF) | (data[1] & 0xFF) << 8;
                             int nh = (data[2] & 0xFF) | (data[3] & 0xFF) << 8;
-                            if (nw > 0 && nh > 0) {
+                            if (nw > 0 && nh > 0 && (nw != streamW || nh != streamH)) {
                                 streamW = nw;
                                 streamH = nh;
                                 surface.setStream(nw, nh);

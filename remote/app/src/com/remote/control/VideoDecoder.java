@@ -219,6 +219,7 @@ public class VideoDecoder {
     }
 
     void collectCsd(byte[] data) {
+        byte[] oldSps = sps;
         for (byte[] nal : split(data)) {
             if (nal.length == 0) continue;
             int t = nal[0] & 0x1F;
@@ -226,7 +227,10 @@ public class VideoDecoder {
             else if (t == 8) pps = nal;
         }
         if (sps != null && pps != null) {
-            if (configured && releaseOnCsd) {
+            // the agent repeats the parameter sets before every IDR; only rebuild
+            // the decoder when they actually changed (resolution switch)
+            boolean same = configured && oldSps != null && java.util.Arrays.equals(oldSps, sps);
+            if (configured && releaseOnCsd && !same) {
                 release();
                 configured = false;
             }

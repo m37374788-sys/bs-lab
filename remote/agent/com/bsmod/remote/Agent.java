@@ -326,6 +326,36 @@ public class Agent {
             log("quality " + outH + "p jq " + jq);
         }
 
+        /** annex-b SPS+PPS from the output format, so an IDR always has them */
+        void grabCsd(MediaFormat f) {
+            if (csd != null) return;
+            try {
+                ByteBuffer a = f.getByteBuffer("csd-0");
+                ByteBuffer b = f.getByteBuffer("csd-1");
+                if (a == null) return;
+                java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+                for (ByteBuffer x : new ByteBuffer[]{a, b}) {
+                    if (x == null) continue;
+                    byte[] d = new byte[x.remaining()];
+                    x.duplicate().get(d);
+                    o.write(new byte[]{0, 0, 0, 1});
+                    o.write(d);
+                }
+                csd = o.toByteArray();
+                log("csd " + csd.length);
+            } catch (Throwable t) {
+                log("csd " + t);
+            }
+        }
+
+        void syncFrame() {
+            try {
+                android.os.Bundle b = new android.os.Bundle();
+                b.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0);
+                codec.setParameters(b);
+            } catch (Throwable t) { log("sync " + t); }
+        }
+
         void csdOut() {
             byte[] c = csd;
             if (c == null) return;
@@ -364,6 +394,8 @@ public class Agent {
                 inSurface = in;
                 codec = c;
                 vd.setSurface(in);
+                lastFrameAt = 0;
+                syncFrame();
             } catch (Throwable t) {
                 log("resize " + t);
             }
@@ -409,6 +441,7 @@ public class Agent {
             }
             th = new Thread(this, "venc");
             th.start();
+            syncFrame();
             idleWatch();
         }
 
@@ -589,6 +622,9 @@ public class Agent {
                     int idx = c.dequeueOutputBuffer(bi, 10000);
                     if (idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                         wantCsd = true;
+                        // some encoders never hand out a CODEC_CONFIG buffer: the
+                        // parameter sets are only in the output format
+                        grabCsd(c.getOutputFormat());
                         continue;
                     }
                     if (idx < 0) continue;
