@@ -271,34 +271,48 @@ jobs:
             [ "${sz:-0}" -gt 120000 ] && [ "$i" -gt 4 ] && break
           done
           $A exec-out screencap -p > out/arena2.png 2>/dev/null || true
-          # баннер "Viewing full screen" закрывает кнопку RBX — убираем его
+          # баннер "Viewing full screen" закрывает угол — убираем
           $A shell input tap 592 301
-          sleep 1
+          sleep 2
           $A exec-out screencap -p > out/banner.png 2>/dev/null || true
-          # туториал "I'm ready!"
-          $A shell input tap 360 894
-          sleep 4
+          # лобби "I'm ready!" -> раунд
+          $A shell input tap 360 933
+          sleep 3
           $A exec-out screencap -p > out/ready.png 2>/dev/null || true
-          # ---- меню и воздушный прыжок
+          for i in $(seq 1 20); do
+            sleep 2
+            $A exec-out screencap -p > out/round.png 2>/dev/null || true
+            sz=$(stat -c %s out/round.png 2>/dev/null)
+            echo "round $i: ${sz:-0}" >> out/ui.txt
+            [ "${sz:-0}" -gt 100000 ] && [ "$i" -gt 3 ] && break
+          done
+          # ---- меню
           BX=115; BY=203
           $A shell input tap $BX $BY
           sleep 2
           $A exec-out screencap -p > out/panel.png 2>/dev/null || true
-          $A shell input tap 360 $((BY + 83))
+          # строка "Воздушный прыжок"
+          $A shell input tap 200 300
           sleep 1
           $A exec-out screencap -p > out/toggle.png 2>/dev/null || true
-          $A shell input tap $BX $BY
+          # ---- прыжки: земля, затем тап в воздухе
+          for n in 1 2 3; do
+            $A shell input tap 638 1200
+            sleep 0.2
+            $A exec-out screencap -p > out/jump$n-a.png 2>/dev/null || true
+            $A shell input tap 638 1200
+            sleep 0.25
+            $A exec-out screencap -p > out/jump$n-b.png 2>/dev/null || true
+            sleep 1.5
+            $A exec-out screencap -p > out/jump$n-c.png 2>/dev/null || true
+          done
+          $A logcat -d > out/log_jump.txt 2>/dev/null || true
+          grep -c 'воздушный прыжок' out/log_jump.txt >> out/ui.txt
+          $A exec-out screencap -p > out/status.png 2>/dev/null || true
+          # перетаскивание открытой панели: тянем заголовок
+          $A shell input swipe 130 260 430 700 600
           sleep 1
-          $A exec-out screencap -p > out/panel2.png 2>/dev/null || true
-          # прыжок: тап, затем второй тап в воздухе
-          $A shell input tap 360 430
-          sleep 0.25
-          $A exec-out screencap -p > out/jump1.png 2>/dev/null || true
-          $A shell input tap 360 430
-          sleep 0.3
-          $A exec-out screencap -p > out/jump2.png 2>/dev/null || true
-          sleep 1
-          $A exec-out screencap -p > out/jump3.png 2>/dev/null || true
+          $A exec-out screencap -p > out/drag.png 2>/dev/null || true
           echo "changeState lines: $($A logcat -d | grep -c changeState)" >> out/ui.txt
           grep -E 'RbxMod' logcat.txt > out/mod.txt 2>/dev/null || true
           $A logcat -d > out/log2.txt 2>/dev/null || true
