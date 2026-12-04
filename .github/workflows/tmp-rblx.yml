@@ -56,6 +56,10 @@ jobs:
             fi
             echo "try $try failed"
             docker inspect -f '{{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}}' redroid >> out/boot.txt 2>&1
+            { ls -l /dev/binderfs 2>&1; grep -wE 'binder|ashmem' /proc/modules 2>&1; lsmod 2>&1 | head -5; } >> out/boot.txt 2>&1
+            docker exec redroid getprop init.svc.bootanim >> out/boot.txt 2>&1
+            docker exec redroid logcat -d 2>&1 | tail -25 >> out/boot.txt 2>&1
+            docker exec redroid sh -c 'dmesg | tail -15' >> out/boot.txt 2>&1
             docker logs --tail 40 redroid >> out/boot.txt 2>&1
             tail -5 out/boot.txt
           done
