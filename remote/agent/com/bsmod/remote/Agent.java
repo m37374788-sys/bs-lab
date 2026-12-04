@@ -55,9 +55,11 @@ import java.util.concurrent.locks.ReentrantLock;
 public class Agent {
 
     static final int T_HELLO = 0x48, T_VIDEO = 1, T_AUDIO = 2, T_LOG = 3, T_AUDOFF = 4;
-    static final int C_POINTER = 1, C_KEY = 2, C_TEXT = 3, C_SCROLL = 4, C_BITRATE = 5, C_QUALITY = 6, C_PING = 9;
+    static final int C_POINTER = 1, C_KEY = 2, C_TEXT = 3, C_SCROLL = 4, C_BITRATE = 5, C_QUALITY = 6, C_FPS = 7, C_PING = 9;
 
-    static final int W = 1280, H = 720, DPI = 240;
+    // the display the session actually has: compositing cost scales with it, so
+    // a smaller screen is the cheapest way to buy frame rate
+    static int W = 1280, H = 720, DPI = 240;
     static int fps = 30;
 
     static volatile OutputStream out;
@@ -90,6 +92,30 @@ public class Agent {
         if (args.length > 5) quality = Integer.parseInt(args[5]);
         if (args.length > 6) fps = Math.max(10, Math.min(60, Integer.parseInt(args[6])));
         try {
+            // the display the session actually has, including a wm size override:
+            // compositing cost scales with it, so a smaller screen buys frame rate
+            try {
+                java.io.InputStream in = Runtime.getRuntime().exec(new String[]{"/system/bin/wm", "size"}).getInputStream();
+                java.util.Scanner sc = new java.util.Scanner(in).useDelimiter("\\A");
+                String txt = sc.hasNext() ? sc.next() : "";
+                java.util.regex.Matcher m = java.util.regex.Pattern
+                        .compile("(?:Override|Physical) size: (\\d+)x(\\d+)").matcher(txt);
+                int overW = 0, overH = 0, physW = 0, physH = 0;
+                while (m.find()) {
+                    if (m.group().startsWith("Override")) {
+                        overW = Integer.parseInt(m.group(1));
+                        overH = Integer.parseInt(m.group(2));
+                    } else {
+                        physW = Integer.parseInt(m.group(1));
+                        physH = Integer.parseInt(m.group(2));
+                    }
+                }
+                if (overW > 0) { W = overW; H = overH; }
+                else if (physW > 0) { W = physW; H = physH; }
+                log("size " + W + "x" + H);
+            } catch (Throwable t) {
+                log("size " + t);
+            }
             LocalServerSocket srv = new LocalServerSocket(sock);
             log("agent up " + Build.VERSION.RELEASE + " " + W + "x" + H);
             while (true) {
@@ -97,7 +123,7 @@ public class Agent {
                 try {
                     serve(s);
                 } catch (Throwable t) {
-                    log("session end: " + t);
+                    log("session end: " + t + "\n" + trace(t));
                 } finally {
                     stopAll();
                     try { s.close(); } catch (IOException ignored) { }
@@ -179,6 +205,14 @@ public class Agent {
                     int preset = b.getInt();
                     int q = b.getInt();
                     if (enc != null) enc.setQuality(preset, q);
+                    break;
+                }
+                case C_FPS: {
+                    int v = Math.max(10, Math.min(60, b.getInt()));
+                    if (v != fps) {
+                        fps = v;
+                        if (enc != null && !jpeg) enc.restart(enc.outH);
+                    }
                     break;
                 }
                 case C_PING: sendFrame(T_LOG, 0, "pong".getBytes()); break;
@@ -277,6 +311,12 @@ public class Agent {
         }
     }
 
+    static String trace(Throwable t) {
+        java.io.StringWriter w = new java.io.StringWriter();
+        t.printStackTrace(new java.io.PrintWriter(w));
+        return w.toString();
+    }
+
     static void log(String s) {
         android.util.Log.println(android.util.Log.INFO, "BSagentRaw", s);
         try { sendFrame(T_LOG, 0, s.getBytes("UTF-8")); } catch (Exception ignored) { }
@@ -348,6 +388,30 @@ public class Agent {
             }
         }
 
+        /** build the format and configure; drop the inline-parameter key if rejected */
+        MediaCodec configure(MediaCodec c, int w, int h, boolean inline) throws Exception {
+            MediaFormat f = MediaFormat.createVideoFormat("video/avc", w, h);
+            f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
+            f.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
+            f.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
+            f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
+            try {
+                f.setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline);
+                f.setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel41);
+            } catch (Throwable ignored) { }
+            if (inline) wantInlineParams(f);
+            try {
+                c.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+                if (inline) log("cfg inline ok");
+            } catch (android.media.MediaCodec.CodecException e) {
+                if (!inline) throw e;
+                log("cfg inline rejected, retrying plain");
+                c.reset();
+                return configure(c, w, h, false);
+            }
+            return c;
+        }
+
         /** the encoder must inline the parameter sets in every IDR */
         void wantInlineParams(MediaFormat f) {
             try {
@@ -397,16 +461,8 @@ public class Agent {
                 codec = null;
                 try { old.stop(); } catch (Throwable ignored) { }
                 old.release();
-                MediaFormat f = MediaFormat.createVideoFormat("video/avc", nw, nh);
-                f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
-                f.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
-                f.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
-                f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
-                f.setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline);
-                f.setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel41);
-                wantInlineParams(f);
                 MediaCodec c = MediaCodec.createEncoderByType("video/avc");
-                c.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+                configure(c, nw, nh, true);
                 android.view.Surface in = c.createInputSurface();
                 c.start();
                 encW = nw;
@@ -438,21 +494,16 @@ public class Agent {
                 idleWatch();
                 return;
             }
-            MediaFormat f = MediaFormat.createVideoFormat("video/avc", W, H);
-            f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
-            f.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
-            f.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
-            f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
-            f.setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline);
-            f.setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel41);
-            wantInlineParams(f);
             codec = MediaCodec.createEncoderByType("video/avc");
-            codec.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+            log("enc " + codec.getName() + " cfg");
+            configure(codec, W, H, true);
             // the input surface only exists at configured state, and the codec must be
             // running before the display renders into it
             android.view.Surface input = codec.createInputSurface();
             inSurface = input;
+            log("enc start");
             codec.start();
+            log("enc started");
             vd = createDisplay(input);
             try {
                 vdId = vd.getDisplay().getDisplayId();

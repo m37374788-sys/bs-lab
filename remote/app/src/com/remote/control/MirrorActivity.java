@@ -27,6 +27,7 @@ import android.widget.TextView;
 public class MirrorActivity extends Activity {
 
     static final String[] QLABEL = {"144p", "240p", "360p", "480p", "720p", "1080p"};
+    static final int[] FR = {30, 60};
 
     FrameLayout root;
     VideoView view;
@@ -59,6 +60,8 @@ public class MirrorActivity extends Activity {
     boolean panelOpen;
     int qSel = 4;
     int jq = 70;
+    int fpsSel = 0;
+    LinearLayout frow;
     long frames;
     long lastFpsAt;
     double fps;
@@ -83,6 +86,7 @@ public class MirrorActivity extends Activity {
         audioWanted = getIntent().getBooleanExtra("audio", true);
         qSel = getIntent().getIntExtra("q", 4);
         jq = getIntent().getIntExtra("jq", 70);
+        fpsSel = getIntent().getIntExtra("fps", 0);
 
         status.setText("0 fps");
         showBanner("Соединяемся с " + host + ":" + port + " …", true);
@@ -197,6 +201,25 @@ public class MirrorActivity extends Activity {
         panel.setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10));
         panel.setBackground(Ui.round(ui.dp(22), 0xF2101418));
         panel.setElevation(ui.dp(8));
+
+        TextView fcap = ui.text("ЧАСТОТА", 10, 0xFFB9C2CC);
+        fcap.setTypeface(Typeface.DEFAULT_BOLD);
+        fcap.setLetterSpacing(0.12f);
+        fcap.setPadding(ui.dp(4), 0, 0, ui.dp(6));
+        panel.addView(fcap);
+
+        frow = new LinearLayout(this);
+        frow.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < FR.length; i++) {
+            final int idx = i;
+            TextView c = chipButton(FR[i] + " fps");
+            c.setOnClickListener(v -> pickFps(idx));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.setMargins(ui.dp(2), 0, ui.dp(2), ui.dp(8));
+            frow.addView(c, lp);
+        }
+        panel.addView(frow);
 
         TextView qcap = ui.text("КАЧЕСТВО", 10, 0xFFB9C2CC);
         qcap.setTypeface(Typeface.DEFAULT_BOLD);
@@ -340,6 +363,7 @@ public class MirrorActivity extends Activity {
             // the panel carries the live settings, so sync it to what is running
             jqBar.setProgress(Math.max(0, Math.min(65, jq - 30)));
             paintQuality();
+            paintFps();
         } else {
             panel.animate().alpha(0f).translationY(ui.dp(36)).scaleX(0.98f)
                     .setDuration(150)
@@ -358,6 +382,24 @@ public class MirrorActivity extends Activity {
         for (int i = 0; i < qrow.getChildCount(); i++) {
             TextView c = (TextView) qrow.getChildAt(i);
             boolean on = i == qSel;
+            c.setTextColor(on ? Color.WHITE : 0xFFAAB2FF);
+            c.setBackground(ui.pressable(ui.dp(14), on ? Ui.ACCENT : 0x1FFFFFFF, 0x33FFFFFF));
+        }
+    }
+
+    void pickFps(int idx) {
+        fpsSel = idx;
+        getPreferences(0).edit().putInt("fps", idx).apply();
+        paintFps();
+        Net n = net;
+        if (n != null) n.fps(FR[idx]);
+    }
+
+    void paintFps() {
+        if (frow == null) return;
+        for (int i = 0; i < frow.getChildCount(); i++) {
+            TextView c = (TextView) frow.getChildAt(i);
+            boolean on = i == fpsSel;
             c.setTextColor(on ? Color.WHITE : 0xFFAAB2FF);
             c.setBackground(ui.pressable(ui.dp(14), on ? Ui.ACCENT : 0x1FFFFFFF, 0x33FFFFFF));
         }
@@ -445,6 +487,7 @@ public class MirrorActivity extends Activity {
                 h264 = hello[4] == 0;
                 attempt = 0;
                 err = "";
+                net.fps(FR[fpsSel]);
                 net.quality(qSel, jq);
                 uiHandler.post(() -> {
                     if (streamW > streamH) {

@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.Gravity;
@@ -28,6 +29,9 @@ public class MainActivity extends Activity {
     SharedPreferences prefs;
     Ui ui;
     EditText host, port;
+    TextView updateLabel;
+    static final String BASE = "https://dl.weak-elm.boxd.sh/";
+
     SeekBar detail;
     TextView detailValue;
     LinearLayout qrow;
@@ -158,6 +162,23 @@ public class MainActivity extends Activity {
         glp.topMargin = ui.dp(18);
         root.addView(go, glp);
 
+        // update happens from the menu only, never mid-session
+        LinearLayout ucard = card();
+        ucard.addView(caption("ОБНОВЛЕНИЕ"));
+        updateLabel = ui.text("", 13, Ui.MUTED);
+        updateLabel.setPadding(0, ui.dp(2), 0, ui.dp(10));
+        ucard.addView(updateLabel);
+
+        TextView ubtn = ui.text("Скачать новую версию", 15, Color.WHITE);
+        ubtn.setTypeface(Typeface.DEFAULT_BOLD);
+        ubtn.setGravity(Gravity.CENTER);
+        ubtn.setPadding(0, ui.dp(12), 0, ui.dp(12));
+        ubtn.setBackground(ui.pressable(ui.dp(16), Ui.ACCENT, 0xFF2F45C8));
+        ubtn.setOnClickListener(v -> update(ubtn));
+        ucard.addView(ubtn);
+        root.addView(ucard);
+        updateLabel.setText("Сборка " + version() + " · " + (Build.SUPPORTED_ABIS[0]));
+
         TextView hint = ui.text("Адрес и порт выдаёт сессия в GitHub Actions. Тап по счётчику fps открывает "
                 + "панель: качество, детализация и кнопки Back / Home / Меню. Счётчик "
                 + "можно перетащить. Если сессии нет, приложение само повторяет подключение.", 12, Ui.MUTED);
@@ -168,6 +189,62 @@ public class MainActivity extends Activity {
 
         setContentView(scroll);
         slot(null);
+    }
+
+    String version() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Throwable t) {
+            return "?";
+        }
+    }
+
+    String url() {
+        // arm64 phones get the 64-bit build, everything else the 32-bit one
+        for (String a : Build.SUPPORTED_ABIS) {
+            if ("arm64-v8a".equals(a)) return BASE + "bsremote-arm64-v8a.apk";
+        }
+        return BASE + "bsremote-armeabi-v7a.apk";
+    }
+
+    void update(TextView btn) {
+        btn.setEnabled(false);
+        updateLabel.setText("Скачиваем…");
+        new Thread(() -> {
+            java.io.File f = ApkProvider.file(this);
+            try (java.io.InputStream in = new java.net.URL(url()).openStream();
+                 java.io.OutputStream out = new java.io.FileOutputStream(f)) {
+                byte[] b = new byte[1 << 16];
+                long total = 0;
+                int n;
+                while ((n = in.read(b)) > 0) {
+                    out.write(b, 0, n);
+                    total += n;
+                }
+                final long size = total;
+                runOnUiThread(() -> {
+                    updateLabel.setText("Скачано " + (size / 1024) + " КБ, запускаем установку");
+                    install();
+                    btn.setEnabled(true);
+                });
+            } catch (Throwable t) {
+                runOnUiThread(() -> {
+                    updateLabel.setText("Не скачалось: " + t);
+                    btn.setEnabled(true);
+                });
+            }
+        }, "upd").start();
+    }
+
+    void install() {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(ApkProvider.uri(this), "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Throwable t) {
+            updateLabel.setText("Нет установщика: " + t);
+        }
     }
 
     View header() {
@@ -285,7 +362,8 @@ public class MainActivity extends Activity {
                 .putInt("q", qSel).putInt("jq", jq).putBoolean("audio", audio.isChecked()).apply();
         Intent i = new Intent(this, MirrorActivity.class);
         i.putExtra("host", h).putExtra("port", Integer.parseInt(p))
-                .putExtra("q", qSel).putExtra("jq", jq).putExtra("audio", audio.isChecked());
+                .putExtra("q", qSel).putExtra("jq", jq).putExtra("audio", audio.isChecked())
+                .putExtra("fps", getPreferences(0).getInt("fps", 0));
         startActivity(i);
     }
 }
