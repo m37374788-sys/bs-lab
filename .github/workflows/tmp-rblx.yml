@@ -72,34 +72,62 @@ jobs:
           $A unroot || true
           sleep 8
           $A shell am start -n com.roblox.client/com.roblox.client.startup.ActivitySplash > out/am.txt 2>&1
+          # диалог "приложение не совместимо с новым Android" (32-битная сборка)
+          sleep 12
+          $A exec-out screencap -p > out/d0.png 2>/dev/null || true
+          $A shell input tap 970 420
+          sleep 3
+          $A shell dumpsys window | grep mCurrentFocus > out/focus1.txt 2>&1
+          # если открылись настройки "Поверх других приложений" — включаем тумблер
+          $A shell uiautomator dump /sdcard/u1.xml >/dev/null 2>&1 || true
+          $A pull /sdcard/u1.xml out/u1.xml >/dev/null 2>&1 || true
+          python3 - <<'EOF' > out/tap.txt 2>&1 || true
+          import re
+          x=open('out/u1.xml', encoding='utf-8', errors='ignore').read()
+          m=[n for n in re.findall(r'<node[^>]*>', x) if 'Switch' in n]
+          if m:
+              b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', m[0])
+              print(int((int(b.group(1))+int(b.group(3)))/2), int((int(b.group(2))+int(b.group(4)))/2))
+          EOF
+          XY=$(cat out/tap.txt)
+          echo "tap overlay toggle at $XY" >> out/tap.txt
+          [ -n "$XY" ] && $A shell input tap $XY
+          sleep 3
+          $A shell input keyevent 4
+          sleep 25
           for k in 5 10 20 30 40; do
             sleep $(( k == 5 ? 5 : 10 ))
-            $A shell "pidof com.roblox.client" > /tmp/pid.txt 2>&1
+            pid=$($A shell "ps -A | grep -m1 com.roblox.client | awk '{print \$2}'" | tr -d '\r')
             $A exec-out screencap -p > out/s$k.png 2>/dev/null || true
-            echo "t$k $(cat /tmp/pid.txt)" >> out/live.txt
+            echo "t$k pid=$pid" >> out/live.txt
           done
           sleep ${{ inputs.settle }}
           $A exec-out screencap -p > out/final.png 2>/dev/null || true
           $A shell "ps -A | grep -i roblox" > out/ps.txt 2>&1
           $A shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' > out/focus.txt 2>&1
-          $A shell 'su 0 ls /proc/$(pidof com.roblox.client)/maps' > out/maps.txt 2>&1 || true
-          $A shell 'su 0 grep -c "libroblox.so" /proc/$(pidof com.roblox.client)/maps' >> out/maps.txt 2>&1 || true
+          P=$($A shell "ps -A | grep -m1 com.roblox.client | awk '{print \$2}'" | tr -d '\r')
+          echo "pid=$P" >> out/maps.txt
+          $A shell "su 0 grep -c libroblox.so /proc/$P/maps" >> out/maps.txt 2>&1
+          $A shell "su 0 cat /proc/$P/maps" > out/mapsfull.txt 2>&1 || true
           $A logcat -d -v threadtime > out/logcat.txt 2>/dev/null || true
           $A shell 'su 0 cat /data/tombstones/$(ls /data/tombstones | tail -1)' > out/tomb.txt 2>&1 || true
       - name: ui
         run: |
           set +e
           A="timeout 400 adb -s 127.0.0.1:5555"
-          $A connect 127.0.0.1:5555 || true
-          $A shell input tap 40 160 || true
+          $A connect 127.0.0.1:5555
+          $A shell input tap 40 160
           sleep 4
           $A exec-out screencap -p > out/panel.png 2>/dev/null || true
           $A shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 || true
           $A pull /sdcard/u.xml out/u.xml >/dev/null 2>&1 || true
-          $A shell input tap 250 260 || true
+          $A shell input tap 250 262
           sleep 3
           $A exec-out screencap -p > out/toggle.png 2>/dev/null || true
-          $A logcat -d -v threadtime | grep -iE 'RbxMod|libmod|mod.so|roblox' > out/log2.txt 2>/dev/null || true
+          $A shell input tap 250 262
+          sleep 2
+          $A exec-out screencap -p > out/toggle2.png 2>/dev/null || true
+          $A logcat -d -v threadtime | grep -iE 'RbxMod|libmod|armed' > out/log2.txt 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
