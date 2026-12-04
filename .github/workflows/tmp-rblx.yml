@@ -253,33 +253,48 @@ jobs:
             esac
           done
           # ---- вход в аккаунт
-          # UI Roblox рисует сам в SurfaceView, uiautomator её не видит: только координаты
-          $A shell input tap 360 1120
-          sleep 4
-          $A exec-out screencap -p > out/login.png 2>/dev/null || true
-          $A shell input tap 360 262
-          sleep 1
-          $A shell input text 'liimon4ikkam'
-          sleep 2
-          $A exec-out screencap -p > out/login1.png 2>/dev/null || true
-          $A shell input tap 360 370
-          sleep 5
-          $A exec-out screencap -p > out/login2.png 2>/dev/null || true
-          $A shell input tap 360 490
-          sleep 1
-          $A shell "input text '87654Q@E'"
-          sleep 2
-          $A exec-out screencap -p > out/login3.png 2>/dev/null || true
-          $A shell input tap 360 593
-          sleep 8
-          $A exec-out screencap -p > out/login4.png 2>/dev/null || true
-          for i in $(seq 1 30); do
+          # Раскладка формы плавает (иногда имя уже подставлено), поэтому поля
+          # ищем через uiautomator, а не по фиксированным координатам.
+          # 2FA Roblox просит через раз — тогда закрываем диалог и пробуем снова.
+          logged_in() {
+            $A shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
+            $A pull /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1
+            grep -q 'liimon4ikkam' /tmp/u.xml && ! grep -qE 'Password|2-Step|attempt has expired' /tmp/u.xml
+          }
+          for attempt in 1 2 3; do
+            echo "login attempt $attempt" >> out/ui.txt
+            $A shell input tap 360 1120
+            sleep 4
+            $A exec-out screencap -p > out/login$attempt.png 2>/dev/null || true
+            tap_field 0 360 262
+            sleep 1
+            $A shell "input keyevent 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67"
+            $A shell input text 'liimon4ikkam'
+            sleep 1
+            tap_of 'text="Next"'
+            sleep 4
+            $A exec-out screencap -p > out/pass$attempt.png 2>/dev/null || true
+            tap_field 0 360 490
+            sleep 1
+            $A shell "input text '87654Q@E'"
+            sleep 1
+            tap_of 'text="Next"'
+            sleep 10
+            $A exec-out screencap -p > out/submit$attempt.png 2>/dev/null || true
+            if logged_in; then
+              echo "login ok on $attempt" >> out/ui.txt
+              break
+            fi
+            echo "login attempt $attempt failed" >> out/ui.txt
+            # 2FA / "attempt has expired": OK или крестик, затем по новой
+            tap_of 'text="OK"'
+            sleep 2
+            tap_of 'text="Close"'
+            sleep 1
+            $A shell input tap 40 70
             sleep 3
-            $A exec-out screencap -p > out/home.png 2>/dev/null || true
-            sz=$(stat -c %s out/home.png 2>/dev/null)
-            echo "home $i: ${sz:-0}" >> out/ui.txt
-            grep -q 'liimon4ikkam' <($A shell uiautomator dump /dev/tty 2>/dev/null) && break
           done
+          $A exec-out screencap -p > out/login_final.png 2>/dev/null || true
           $A exec-out screencap -p > out/home2.png 2>/dev/null || true
           # ---- заходим в плейс (Natural Disaster Survival, лёгкая и без возрастного ценза)
           $A shell "am start -a android.intent.action.VIEW -d 'roblox://experiences/start?placeId=189707'" > out/deep.txt 2>&1
