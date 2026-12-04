@@ -254,34 +254,40 @@ jobs:
             grep -q 'liimon4ikkam' <($A shell uiautomator dump /dev/tty 2>/dev/null) && break
           done
           $A exec-out screencap -p > out/home2.png 2>/dev/null || true
-          # ---- заходим в плейс по диплинку (baseplate "Baseplate")
-          $A shell "am start -a android.intent.action.VIEW -d 'roblox://experiences/start?placeId=4483381587'" > out/deep.txt 2>&1
+          # ---- заходим в плейс (Natural Disaster Survival, лёгкая и без возрастного ценза)
+          $A shell "am start -a android.intent.action.VIEW -d 'roblox://experiences/start?placeId=189707'" > out/deep.txt 2>&1
+          sleep 12
+          $A exec-out screencap -p > out/place.png 2>/dev/null || true
+          # зелёная кнопка Play в правом нижнем углу карточки
+          $A shell input tap 620 1190
+          sleep 5
+          $A exec-out screencap -p > out/play.png 2>/dev/null || true
           for i in $(seq 1 40); do
             sleep 3
-            $A exec-out screencap -p > out/place.png 2>/dev/null || true
-            sz=$(stat -c %s out/place.png 2>/dev/null)
-            echo "place $i: ${sz:-0}" >> out/ui.txt
-            [ "${sz:-0}" -gt 200000 ] && break
-            f=$($A shell dumpsys window | grep mCurrentFocus)
-            case "$f" in
-              *roblox*) : ;;
-            esac
+            $A exec-out screencap -p > out/arena.png 2>/dev/null || true
+            sz=$(stat -c %s out/arena.png 2>/dev/null)
+            echo "arena $i: ${sz:-0}" >> out/ui.txt
           done
-          $A exec-out screencap -p > out/place2.png 2>/dev/null || true
+          $A exec-out screencap -p > out/arena2.png 2>/dev/null || true
+          # ---- меню и воздушный прыжок
           BX=115; BY=203
           $A shell input tap $BX $BY
-          sleep 3
+          sleep 2
           $A exec-out screencap -p > out/panel.png 2>/dev/null || true
           $A shell input tap 360 $((BY + 83))
-          sleep 3
+          sleep 1
           $A exec-out screencap -p > out/toggle.png 2>/dev/null || true
-          $A shell input tap 340 $((BY + 147))
-          sleep 2
-          $A exec-out screencap -p > out/toggle2.png 2>/dev/null || true
-          $A logcat -d -v threadtime | grep -iE 'RbxMod|libmod' > out/log2.txt 2>/dev/null || true
-          $A logcat -d -v threadtime | grep -iE 'RbxMod|libmod' > out/log2.txt 2>/dev/null || true
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: rblx
-          path: out/
+          $A shell input tap $BX $BY
+          sleep 1
+          $A exec-out screencap -p > out/panel2.png 2>/dev/null || true
+          # прыжок: тап, затем второй тап в воздухе
+          $A shell input tap 360 420
+          sleep 0.25
+          $A exec-out screencap -p > out/jump1.png 2>/dev/null || true
+          $A shell input tap 360 420
+          sleep 0.3
+          $A exec-out screencap -p > out/jump2.png 2>/dev/null || true
+          sleep 1
+          $A exec-out screencap -p > out/jump3.png 2>/dev/null || true
+          grep -E 'RbxMod' logcat.txt > out/mod.txt 2>/dev/null || true
+          $A logcat -d > out/log2.txt 2>/dev/null || true
