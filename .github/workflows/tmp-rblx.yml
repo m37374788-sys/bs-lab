@@ -66,6 +66,28 @@ jobs:
                       print(int((int(b.group(1))+int(b.group(3)))/2), int((int(b.group(2))+int(b.group(4)))/2))
                       break
           EOF
+          cat > /tmp/field.py <<'EOF'
+          import re, sys
+          x = open(sys.argv[1], encoding='utf-8', errors='ignore').read()
+          want = int(sys.argv[2])
+          fs = []
+          for n in re.findall(r'<node[^>]*>', x):
+              if 'android.widget.EditText' in n:
+                  b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
+                  if b:
+                      fs.append((int(b.group(2)), int((int(b.group(1))+int(b.group(3)))/2),
+                                 int((int(b.group(2))+int(b.group(4)))/2)))
+          fs.sort()
+          if len(fs) > want:
+              print(fs[want][1], fs[want][2])
+          EOF
+          tap_field() {
+            $A shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
+            $A pull /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1
+            XY=$(python3 /tmp/field.py /tmp/u.xml "$1")
+            echo "field $1 -> $XY" >> out/ui.txt
+            [ -n "$XY" ] && $A shell input tap $XY
+          }
           tap_of() {
             $A shell uiautomator dump /sdcard/t.xml >/dev/null 2>&1
             $A pull /sdcard/t.xml out/t.xml >/dev/null 2>&1
@@ -148,6 +170,28 @@ jobs:
                       print(int((int(b.group(1))+int(b.group(3)))/2), int((int(b.group(2))+int(b.group(4)))/2))
                       break
           EOF
+          cat > /tmp/field.py <<'EOF'
+          import re, sys
+          x = open(sys.argv[1], encoding='utf-8', errors='ignore').read()
+          want = int(sys.argv[2])
+          fs = []
+          for n in re.findall(r'<node[^>]*>', x):
+              if 'android.widget.EditText' in n:
+                  b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
+                  if b:
+                      fs.append((int(b.group(2)), int((int(b.group(1))+int(b.group(3)))/2),
+                                 int((int(b.group(2))+int(b.group(4)))/2)))
+          fs.sort()
+          if len(fs) > want:
+              print(fs[want][1], fs[want][2])
+          EOF
+          tap_field() {
+            $A shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
+            $A pull /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1
+            XY=$(python3 /tmp/field.py /tmp/u.xml "$1")
+            echo "field $1 -> $XY" >> out/ui.txt
+            [ -n "$XY" ] && $A shell input tap $XY
+          }
           tap_of() {
             $A shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
             $A pull /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1
@@ -168,6 +212,43 @@ jobs:
               *settings*) $A shell input keyevent 4 ;;
             esac
           done
+          # ---- вход в аккаунт
+          tap_of 'text="Sign In"'
+          sleep 4
+          $A exec-out screencap -p > out/login.png 2>/dev/null || true
+          tap_field 0
+          sleep 1
+          $A shell input text 'liimon4ikkam'
+          sleep 1
+          tap_field 1
+          sleep 1
+          $A shell "input text '87654Q@E'"
+          sleep 1
+          $A exec-out screencap -p > out/login2.png 2>/dev/null || true
+          $A shell input keyevent 111
+          tap_of 'text="Log In"'
+          for i in $(seq 1 30); do
+            sleep 3
+            $A exec-out screencap -p > out/home.png 2>/dev/null || true
+            sz=$(stat -c %s out/home.png 2>/dev/null)
+            echo "home $i: ${sz:-0}" >> out/ui.txt
+            grep -q 'liimon4ikkam' <($A shell uiautomator dump /dev/tty 2>/dev/null) && break
+          done
+          $A exec-out screencap -p > out/home2.png 2>/dev/null || true
+          # ---- заходим в плейс по диплинку (baseplate "Baseplate")
+          $A shell "am start -a android.intent.action.VIEW -d 'roblox://experiences/start?placeId=4483381587'" > out/deep.txt 2>&1
+          for i in $(seq 1 40); do
+            sleep 3
+            $A exec-out screencap -p > out/place.png 2>/dev/null || true
+            sz=$(stat -c %s out/place.png 2>/dev/null)
+            echo "place $i: ${sz:-0}" >> out/ui.txt
+            [ "${sz:-0}" -gt 200000 ] && break
+            f=$($A shell dumpsys window | grep mCurrentFocus)
+            case "$f" in
+              *roblox*) : ;;
+            esac
+          done
+          $A exec-out screencap -p > out/place2.png 2>/dev/null || true
           BX=115; BY=203
           $A shell input tap $BX $BY
           sleep 3
