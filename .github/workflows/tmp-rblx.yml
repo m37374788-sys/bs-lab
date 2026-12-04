@@ -101,20 +101,21 @@ jobs:
           sleep 8
           $A shell wm size > out/wm.txt 2>&1
           $A shell am start -n com.roblox.client/com.roblox.client.startup.ActivitySplash > out/am.txt 2>&1
-          sleep 12
+          : > out/ui.txt
+          for i in $(seq 1 40); do
+            sleep 2
+            f=$($A shell dumpsys window | grep mCurrentFocus)
+            echo "$i $f" >> out/ui.txt
+            case "$f" in
+              *ActivityNativeMain*) break ;;
+              *settings*) $A shell input keyevent 4 ;;
+              *) tap_of 'text="OK"' ;;
+            esac
+          done
           $A exec-out screencap -p > out/d0.png 2>/dev/null || true
-          # диалог "приложение не совместимо с новым Android": жмём OK
-          tap_of 'text="OK"'
           sleep 4
           $A exec-out screencap -p > out/d1.png 2>/dev/null || true
           $A shell dumpsys window | grep mCurrentFocus > out/focus1.txt 2>&1
-          if ! grep -q roblox out/focus1.txt; then
-            $A unroot || true
-            sleep 5
-            $A shell am start -n com.roblox.client/com.roblox.client.startup.ActivitySplash
-            sleep 10
-            tap_of 'text="OK"'
-          fi
           for k in 5 10 20 30; do
             sleep $(( k == 5 ? 5 : 10 ))
             pid=$($A shell "pidof com.roblox.client" | tr -d '\r')
@@ -162,6 +163,10 @@ jobs:
             echo "render $i: ${sz:-0}" >> out/ui.txt
             [ "${sz:-0}" -gt 40000 ] && break
             sleep 2
+            f=$($A shell dumpsys window | grep mCurrentFocus)
+            case "$f" in
+              *settings*) $A shell input keyevent 4 ;;
+            esac
           done
           BX=115; BY=203
           $A shell input tap $BX $BY
