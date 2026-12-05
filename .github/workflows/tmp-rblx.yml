@@ -42,10 +42,12 @@ jobs:
           ok=0
           # без смонтированного binderfs контейнер падает с кодом 129
           sudo modprobe binder_linux 2>/dev/null || true
+          sleep 2
           sudo mkdir -p /dev/binderfs
-          sudo mount -t binder binder /dev/binderfs 2>/dev/null || true
+          for u in 1 2 3; do sudo umount /dev/binderfs 2>/dev/null || break; done
+          sudo mount -t binder binder /dev/binderfs 2>> out/boot.txt || sudo mount -t binder binder /dev/binderfs 2>> out/boot.txt
+          mount | grep binder >> out/boot.txt 2>&1 || true
           ls -l /dev/binderfs >> out/boot.txt 2>&1 || true
-          sudo mount -t binder binder /dev/binderfs 2>/dev/null || true
           for try in 1 2 3 4 5 6 7 8; do
             docker rm -f redroid >/dev/null 2>&1
             docker run -d --name redroid --privileged \
