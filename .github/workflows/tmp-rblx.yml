@@ -512,6 +512,12 @@ jobs:
           tap_text 'text="Воздушный прыжок"' 200 300
           sleep 1
           $A exec-out screencap -p > out/toggle.png 2>/dev/null || true
+          # ---- проходит ли ввод сквозь меню: идём джойстиком
+          $A exec-out screencap -p > out/walk-a.png 2>/dev/null || true
+          $A shell input swipe 90 1190 90 1000 900
+          sleep 0.4
+          $A exec-out screencap -p > out/walk-b.png 2>/dev/null || true
+          sleep 1
           # ---- прыжки: земля, затем тап в воздухе
           for n in 1 2 3; do
             $A shell input tap 638 1200
