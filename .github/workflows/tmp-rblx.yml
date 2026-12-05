@@ -554,7 +554,7 @@ jobs:
             $A exec-out screencap -p > out/jump$n-c.png 2>/dev/null || true
           done
           $A logcat -d > out/log_jump.txt 2>/dev/null || true
-          $A shell "cd /sdcard/Android/data/com.roblox.client/files 2>/dev/null && rm -f dumps.tgz && tar czf /data/local/tmp/dumps.tgz d*.bin && ls -l d*.bin; cp /data/local/tmp/dumps.tgz /sdcard/" > out/dumps.txt 2>&1 || true
+          $A shell "cd /sdcard/Android/data/com.roblox.client/files 2>/dev/null && rm -f dumps.tgz && tar czf /data/local/tmp/dumps.tgz d*.bin x*.bin && ls -l d*.bin; cp /data/local/tmp/dumps.tgz /sdcard/" > out/dumps.txt 2>&1 || true
           $A pull /data/local/tmp/dumps.tgz out/dumps.tgz >> out/dumps.txt 2>&1 || true
           ls -l out/dumps.tgz >> out/dumps.txt 2>&1 || true
           grep -c 'воздушный прыжок' out/log_jump.txt >> out/ui.txt
