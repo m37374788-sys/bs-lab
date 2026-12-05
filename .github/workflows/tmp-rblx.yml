@@ -473,6 +473,7 @@ jobs:
           for i in $(seq 1 20); do
             sleep 2
             $A exec-out screencap -p > out/round.png 2>/dev/null || true
+            $A shell "logcat -d | grep -o 'humanoid 0x[0-9a-f]*' | awk '{print \$NF}' | sort -u | tail -24 > /data/local/tmp/hum.txt; chmod 644 /data/local/tmp/hum.txt" >/dev/null 2>&1 || true
             sz=$(stat -c %s out/round.png 2>/dev/null)
             echo "round $i: ${sz:-0}" >> out/ui.txt
             [ "${sz:-0}" -gt 100000 ] && [ "$i" -gt 3 ] && break
