@@ -13,6 +13,9 @@ on:
         description: пароль
         required: false
         default: RbxMod!2026test
+      restore:
+        description: "1 = восстановить данные приложения"
+        default: "0"
       settle:
         description: "секунд до снимков"
         default: "70"
@@ -35,6 +38,7 @@ jobs:
         run: |
           set +e
           mkdir -p out
+          (sudo apt-get -qq update && sudo apt-get -qq install -y imagemagick) > out/apt.txt 2>&1 || true
           docker pull -q redroid/redroid:14.0.0-latest
           docker info --format '{{.MemTotal}} {{.NCPU}}' > out/host.txt 2>&1
           ls -l /dev/kvm >> out/host.txt 2>&1
@@ -156,7 +160,7 @@ jobs:
           tail -3 out/install.txt
           $A logcat -d > out/logcat_install.txt 2>/dev/null || true
           # восстановление доверенного устройства, чтобы не упираться в 2FA каждый раз
-          curl -fsSL https://dl.weak-elm.boxd.sh/roblox-data.tgz -o out/data.tgz 2>/dev/null || true
+          if [ "${{ inputs.restore }}" = "1" ]; then curl -fsSL https://dl.weak-elm.boxd.sh/roblox-data.tgz -o out/data.tgz 2>/dev/null || true; fi
           if [ -s out/data.tgz ]; then
             $A push out/data.tgz /data/local/tmp/data.tgz >> out/abi.txt 2>&1
             $A shell "rm -rf /data/data/com.roblox.client; tar xzf /data/local/tmp/data.tgz -C /data/data; restorecon -R /data/data/com.roblox.client" >> out/abi.txt 2>&1
@@ -295,8 +299,14 @@ jobs:
           }
           for attempt in 1 2 3 4 5; do
             echo "login attempt $attempt" >> out/ui.txt
-            $A shell input tap 360 1120
-            sleep 5
+            for t in 1 2 3; do
+              $A shell input tap 360 1121
+              sleep 4
+              $A exec-out screencap -p > out/land.png 2>/dev/null || true
+              lw=$(convert out/land.png -crop 520x110+100+195 +repage -colorspace gray -threshold 85% -format '%[fx:mean*w*h]' info: 2>/dev/null || echo 0)
+              echo "land-white=$lw" >> out/ui.txt
+              [ "${lw:-99999}" -lt 8000 ] && break
+            done
             $A exec-out screencap -p > out/login$attempt.png 2>/dev/null || true
             $A shell input tap 360 262
             sleep 2
