@@ -518,6 +518,16 @@ jobs:
           sleep 0.4
           $A exec-out screencap -p > out/walk-b.png 2>/dev/null || true
           sleep 1
+          # ---- прыгаем только в живом раунде: карточка лобби белая и большая
+          for i in $(seq 1 25); do
+            $A exec-out screencap -p > out/card.png 2>/dev/null || true
+            cm=$(convert out/card.png -crop 300x100+200+420 +repage -colorspace gray -format '%[fx:mean*255]' info: 2>/dev/null | cut -d. -f1)
+            echo "card $i: ${cm:-0}" >> out/ui.txt
+            [ "${cm:-999}" -lt 170 ] && break
+            $A shell input tap 360 933
+            sleep 3
+          done
+          $A exec-out screencap -p > out/ingame.png 2>/dev/null || true
           # ---- прыжки: тап "input tap" слишком короткий и движок его не видит,
           # поэтому жмём кнопку прыжка удержанием. Перед каждым нажатием кладём
           # метку — мод снимает три среза памяти (0/160/420 мс) для разбора.
