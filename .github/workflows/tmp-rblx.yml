@@ -535,11 +535,13 @@ jobs:
           # первый заход с выключенным модом: настоящие прыжки движка, чтобы
           # увидеть, какие поля humanoid'а вообще меняются. Потом включаем.
           # мод по умолчанию выключен: первые два захода — настоящие прыжки.
+          # тумблер дёргаем файлом, экранные тапы по нему слишком ненадёжны
+          $A shell "echo 0 > /data/local/tmp/air.txt; chmod 644 /data/local/tmp/air.txt"
           for n in 1 2 3 4; do
             if [ "$n" = "3" ]; then
               echo "airjump on" >> out/ui.txt
-              $A shell input tap 284 287
-              sleep 1
+              $A shell "echo 1 > /data/local/tmp/air.txt"
+              sleep 2
               $A exec-out screencap -p > out/on.png 2>/dev/null || true
             fi
             $A exec-out screencap -p > out/j0-$n.png 2>/dev/null || true
