@@ -508,9 +508,9 @@ jobs:
           tap_text 'text="RBX"' 47 168
           sleep 2
           $A exec-out screencap -p > out/panel.png 2>/dev/null || true
-          # строка "Воздушный прыжок"
-          tap_text 'text="Воздушный прыжок"' 200 300
-          sleep 1
+          # тумблер выключаем файлом (экранный тап по нему ненадёжен и мешает)
+          $A shell "echo 0 > /data/local/tmp/air.txt; chmod 644 /data/local/tmp/air.txt"
+          sleep 2
           $A exec-out screencap -p > out/toggle.png 2>/dev/null || true
           # ---- проходит ли ввод сквозь меню: идём джойстиком
           $A exec-out screencap -p > out/walk-a.png 2>/dev/null || true
@@ -549,7 +549,6 @@ jobs:
           # увидеть, какие поля humanoid'а вообще меняются. Потом включаем.
           # мод по умолчанию выключен: первые два захода — настоящие прыжки.
           # тумблер дёргаем файлом, экранные тапы по нему слишком ненадёжны
-          $A shell "echo 0 > /data/local/tmp/air.txt; chmod 644 /data/local/tmp/air.txt"
           for n in 1 2 3 4; do
             if [ "$n" = "3" ]; then
               echo "airjump on" >> out/ui.txt
