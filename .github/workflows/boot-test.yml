@@ -1,0 +1,54 @@
+name: boot-test
+on:
+  workflow_dispatch:
+jobs:
+  boot:
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: a, img: "14.0.0-latest", mem: "4g", memfd: "true" }
+          - { id: b, img: "14.0.0-latest", mem: "6g", memfd: "true" }
+          - { id: c, img: "14.0.0-latest", mem: "", memfd: "true" }
+          - { id: d, img: "14.0.0-latest", mem: "4g", memfd: "false" }
+          - { id: e, img: "13.0.0-latest", mem: "4g", memfd: "true" }
+          - { id: f, img: "12.0.0-latest", mem: "4g", memfd: "true" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: boot ${{ matrix.id }}
+        run: |
+          mkdir -p out
+          sudo modprobe binder_linux 2>/dev/null || true
+          { lsmod | head -5; ls -l /dev/binderfs 2>&1; grep -w binder /proc/filesystems; } > out/env.txt
+          ok=0
+          for try in 1 2 3; do
+            docker rm -f redroid >/dev/null 2>&1
+            M=""; [ -n "${{ matrix.mem }}" ] && M="--memory ${{ matrix.mem }}"
+            docker run -d --name redroid --privileged $M \
+              -v /dev/binderfs:/dev/binderfs \
+              redroid/redroid:${{ matrix.img }} \
+              androidboot.redroid_gpu_mode=guest \
+              androidboot.redroid_width=720 androidboot.redroid_height=1280 \
+              androidboot.redroid_dpi=320 \
+              androidboot.use_memfd=${{ matrix.memfd }} \
+              ro.dalvik.vm.isa.arm=ndk_translation \
+              ro.dalvik.vm.isa.arm64=ndk_translation \
+              ro.enable.native.bridge.exec=1 >> out/run.txt 2>&1
+            for i in $(seq 1 30); do
+              sleep 4
+              [ "$(timeout 10 docker exec redroid getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && { ok=1; break; }
+            done
+            [ "$ok" = 1 ] && { echo "ok try $try" >> out/result.txt; break; }
+            echo "fail try $try" >> out/result.txt
+            docker inspect -f '{{.State.ExitCode}}' redroid >> out/result.txt 2>&1
+            docker logs redroid >> out/run.txt 2>&1
+            docker exec redroid sh -c 'dmesg | tail -20' >> out/run.txt 2>&1
+          done
+          cat out/result.txt
+          [ "$ok" = 1 ]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: boot-${{ matrix.id }}
+          path: out
