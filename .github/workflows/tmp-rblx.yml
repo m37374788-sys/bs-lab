@@ -411,8 +411,8 @@ jobs:
                   sleep 2
                   $A shell input tap 238 740
                   sleep 1
-                  $A shell input keyevent 66
-                  sleep 6
+                  $A shell input tap 360 877
+                  sleep 8
                   $A exec-out screencap -p > out/code$codetries.png 2>/dev/null || true
                 fi
               fi
