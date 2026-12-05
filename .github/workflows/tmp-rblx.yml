@@ -289,6 +289,9 @@ jobs:
               # 2FA: "доверять устройству" + Verify (паскей может не быть в redroid)
               [ "$w" = 4 ] && $A shell input tap 243 638
               [ "$w" = 5 ] && $A shell input tap 360 701
+              [ "$w" = 7 ] && { $A exec-out screencap -p > out/fa_verify.png 2>/dev/null || true; }
+              [ "$w" = 9 ] && { $A shell input tap 360 779; }
+              [ "$w" = 11 ] && { $A exec-out screencap -p > out/fa_other.png 2>/dev/null || true; }
             done
             [ "$ok" = 1 ] && { echo "login ok $attempt" >> out/ui.txt; break; }
             $A exec-out screencap -p > out/fail$attempt.png 2>/dev/null || true
