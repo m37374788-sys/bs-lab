@@ -443,7 +443,7 @@ jobs:
           # ждём, пока Roblox реально окажется на переднем плане: deep link
           # во время логина роняет приложение
           for i in $(seq 1 25); do
-            fg=$($A shell "dumpsys activity activities | grep -m1 mResumedActivity" 2>/dev/null)
+            fg=$($A shell "dumpsys window | grep -m1 mCurrentFocus" 2>/dev/null)
             case "$fg" in *com.roblox.client*) echo "на переднем плане ($i)" >> out/ui.txt; break;; esac
             sleep 2
           done
@@ -474,6 +474,13 @@ jobs:
 
           for i in $(seq 1 25); do
             sleep 3
+            if [ -z "$($A shell pidof com.roblox.client 2>/dev/null)" ]; then
+              echo "arena $i: приложение умерло -> поднимаю" >> out/ui.txt
+              $A shell monkey -p com.roblox.client -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+              sleep 12
+              $A shell "am start -a android.intent.action.VIEW -d 'roblox://experiences/start?placeId=189707'" >/dev/null 2>&1 || true
+              sleep 8
+            fi
             $A exec-out screencap -p > out/arena.png 2>/dev/null || true
             $A shell "logcat -d | grep -o 'humanoid 0x[0-9a-f]*' | awk '{print \$NF}' | sort -u | tail -20 > /data/local/tmp/hum.txt; chmod 644 /data/local/tmp/hum.txt" >/dev/null 2>&1 || true
             sz=$(stat -c %s out/arena.png 2>/dev/null)
