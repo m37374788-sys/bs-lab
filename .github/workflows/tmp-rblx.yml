@@ -259,7 +259,7 @@ jobs:
           clear_field() {
             $A shell 'for i in $(seq 1 24); do input keyevent 67; done' >/dev/null 2>&1 || true
           }
-          for attempt in 1 2 3; do
+          for attempt in 1 2 3 4 5; do
             echo "login attempt $attempt" >> out/ui.txt
             $A shell input tap 360 1120
             sleep 5
@@ -269,7 +269,6 @@ jobs:
             clear_field
             $A shell input text 'liimon4ikkam'
             sleep 2
-            $A exec-out screencap -p > out/user$attempt.png 2>/dev/null || true
             $A shell input tap 360 370
             sleep 5
             $A exec-out screencap -p > out/pass$attempt.png 2>/dev/null || true
@@ -278,18 +277,25 @@ jobs:
             clear_field
             $A shell "input text '87654Q@E'"
             sleep 2
-            $A exec-out screencap -p > out/pwd$attempt.png 2>/dev/null || true
             $A shell input tap 360 593
-            sleep 12
-            $A exec-out screencap -p > out/submit$attempt.png 2>/dev/null || true
-            sz=$(stat -c %s out/submit$attempt.png 2>/dev/null)
-            echo "submit $attempt: ${sz:-0}" >> out/ui.txt
-            # экраны входа тёмные (~36 КБ), лента — заметно тяжелее
-            [ "${sz:-0}" -gt 60000 ] && break
-            $A shell input tap 592 238   # OK в диалогах 2FA, если он есть
-            sleep 2
-            $A shell input tap 40 70     # крестик
+            # ждём настоящую ленту: диалоги входа весят <120 КБ, лента >250 КБ
+            ok=0
+            for w in $(seq 1 20); do
+              sleep 3
+              $A exec-out screencap -p > out/submit$attempt.png 2>/dev/null || true
+              sz=$(stat -c %s out/submit$attempt.png 2>/dev/null)
+              echo "submit $attempt/$w: ${sz:-0}" >> out/ui.txt
+              [ "${sz:-0}" -gt 250000 ] && { ok=1; break; }
+              # 2FA: "доверять устройству" + Verify (паскей может не быть в redroid)
+              [ "$w" = 4 ] && $A shell input tap 243 638
+              [ "$w" = 5 ] && $A shell input tap 360 701
+            done
+            [ "$ok" = 1 ] && { echo "login ok $attempt" >> out/ui.txt; break; }
+            $A exec-out screencap -p > out/fail$attempt.png 2>/dev/null || true
+            $A shell input tap 40 70
             sleep 3
+            $A shell input tap 40 70
+            sleep 2
           done
           $A exec-out screencap -p > out/login_final.png 2>/dev/null || true
           $A exec-out screencap -p > out/home2.png 2>/dev/null || true
