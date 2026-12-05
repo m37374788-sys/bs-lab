@@ -52,19 +52,21 @@ jobs:
           sudo mount -t binder binder /dev/binderfs 2>> out/boot.txt || sudo mount -t binder binder /dev/binderfs 2>> out/boot.txt
           mount | grep binder >> out/boot.txt 2>&1 || true
           ls -l /dev/binderfs >> out/boot.txt 2>&1 || true
-          for try in $(seq 1 12); do
+          for try in $(seq 1 8); do
             docker rm -f redroid >/dev/null 2>&1
+            MEM="--memory 6g"; [ $((try % 2)) = 0 ] && MEM=""
+            MEMFD=true; [ $((try % 3)) = 0 ] && MEMFD=false
             docker run -d --name redroid --privileged \
               -v /dev/binderfs:/dev/binderfs \
-              -p 127.0.0.1:5555:5555 --memory 6g \
+              -p 127.0.0.1:5555:5555 $MEM \
               redroid/redroid:14.0.0-latest \
               androidboot.redroid_gpu_mode=guest \
               androidboot.redroid_width=1280 androidboot.redroid_height=720 \
-              androidboot.redroid_dpi=240 androidboot.use_memfd=true \
+              androidboot.redroid_dpi=240 androidboot.use_memfd=$MEMFD \
                             ro.dalvik.vm.isa.arm=ndk_translation \
               ro.dalvik.vm.isa.arm64=ndk_translation \
               ro.enable.native.bridge.exec=1 >> out/boot.txt 2>&1
-            for i in $(seq 1 25); do
+            for i in $(seq 1 10); do
               sleep 4
               s=$(timeout 10 docker exec redroid getprop sys.boot_completed 2>/dev/null | tr -d '\r')
               [ "$s" = "1" ] && break
