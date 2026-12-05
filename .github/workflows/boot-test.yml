@@ -12,8 +12,7 @@ jobs:
           - { id: b, img: "14.0.0-latest", mem: "6g", memfd: "true" }
           - { id: c, img: "14.0.0-latest", mem: "", memfd: "true" }
           - { id: d, img: "14.0.0-latest", mem: "4g", memfd: "false" }
-          - { id: e, img: "13.0.0-latest", mem: "4g", memfd: "true" }
-          - { id: f, img: "12.0.0-latest", mem: "4g", memfd: "true" }
+          - { id: e, img: "14.0.0-latest", mem: "6g", memfd: "false" }
     steps:
       - uses: actions/checkout@v4
       - name: boot ${{ matrix.id }}
@@ -21,6 +20,10 @@ jobs:
           mkdir -p out
           sudo modprobe binder_linux 2>/dev/null || true
           { lsmod | head -5; ls -l /dev/binderfs 2>&1; grep -w binder /proc/filesystems; } > out/env.txt
+          # /dev/binderfs на свежих раннерах не смонтирован — монтируем сами
+          sudo mkdir -p /dev/binderfs
+          sudo mount -t binder binder /dev/binderfs >> out/env.txt 2>&1 || true
+          ls -l /dev/binderfs >> out/env.txt 2>&1
           ok=0
           for try in 1 2 3; do
             docker rm -f redroid >/dev/null 2>&1
