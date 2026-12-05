@@ -13,6 +13,9 @@ on:
         description: пароль
         required: false
         default: RbxMod!2026test
+      mailtoken:
+        description: "токен ящика mail.tm для кода подтверждения"
+        default: "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzUxMiJ9.eyJpYXQiOjE3OTY0NTg4ODcsInJvbGVzIjpbIlJPTEVfVVNFUiJdLCJhZGRyZXNzIjoicmJ4NDM2NUBldXBsb2FkaW5nLmNvbSIsImlkIjoiNmIxM2M5ODczZDhjNDRkY2ViMDU4NTQ3IiwibWVyY3VyZSI6eyJzdWJzY3JpYmUiOlsiL2FjY291bnRzLzZiMTNjOTg3M2Q4YzQ0ZGNlYjA1ODU0NyJdfX0.nahx8W_Ot4a9lh4m092NHKlQUV8SRZ2hgLebhdo2nsa03yrjKjl09wd5uBTlpr_IDFAm2O52oQkrYmX73BBKbw"
       restore:
         description: "1 = восстановить данные приложения"
         default: "0"
@@ -327,12 +330,36 @@ jobs:
             $A shell input tap 360 593
             # ждём настоящую ленту: диалоги входа весят <120 КБ, лента >250 КБ
             ok=0
+            codetries=0
             for w in $(seq 1 20); do
               sleep 3
               $A exec-out screencap -p > out/submit$attempt.png 2>/dev/null || true
               sz=$(stat -c %s out/submit$attempt.png 2>/dev/null)
               echo "submit $attempt/$w: ${sz:-0}" >> out/ui.txt
               [ "${sz:-0}" -gt 250000 ] && { ok=1; break; }
+              # экран ввода кода на почту (~70-90 КБ)
+              if [ "${sz:-0}" -gt 60000 ] && [ "${sz:-0}" -lt 90000 ] && [ "$codetries" -lt 3 ]; then
+                codetries=$((codetries+1))
+                code=$(curl -s -H "authorization: Bearer ${{ inputs.mailtoken }}" 'https://api.mail.tm/messages?page=1' \
+                  | python3 -c "import sys,json,re;d=json.load(sys.stdin);ids=[m['id'] for m in d.get('hydra:member',[])][:3];print(' '.join(ids))")
+                got=""
+                for mid in $code; do
+                  got=$(curl -s -H "authorization: Bearer ${{ inputs.mailtoken }}" "https://api.mail.tm/messages/$mid" \
+                    | python3 -c "import sys,json,re,html;m=json.load(sys.stdin);t=' '.join(m.get('html') or [m.get('text','')]);s=html.unescape(t);c=re.findall(r'>\\s*(\\d{6})\\s*<',s) or re.findall(r'\\b(\\d{6})\\b',s);print(c[-1] if c else '')")
+                  [ -n "$got" ] && break
+                done
+                echo "mail code=$got (try $codetries)" >> out/ui.txt
+                if [ -n "$got" ]; then
+                  $A shell input tap 360 657
+                  sleep 2
+                  clear_field
+                  $A shell input text "$got"
+                  sleep 2
+                  $A exec-out screencap -p > out/code$codetries.png 2>/dev/null || true
+                  $A shell input keyevent 66
+                  sleep 3
+                fi
+              fi
               # экран-приглашение настроить паскей (~100 КБ): "No, keep using password"
               if [ "${sz:-0}" -gt 90000 ] && [ "${sz:-0}" -lt 160000 ]; then
                 $A shell input tap 360 1216
