@@ -342,28 +342,33 @@ jobs:
               sz=$(stat -c %s out/submit$attempt.png 2>/dev/null)
               echo "submit $attempt/$w: ${sz:-0}" >> out/ui.txt
               [ "${sz:-0}" -gt 250000 ] && { ok=1; break; }
-              # экран ввода кода на почту (~70-90 КБ)
-              if [ "${sz:-0}" -gt 60000 ] && [ "${sz:-0}" -lt 90000 ] && [ "$codetries" -lt 3 ]; then
+              # экран восстановления с полем кода: синяя кнопка "Resend code"
+              rec=0
+              if [ -s out/submit$attempt.png ]; then
+                rec=$(convert out/submit$attempt.png -crop 660x50+30+726 +repage -format '%[fx:(mean.b-mean.r)*255]' info: 2>/dev/null | cut -d. -f1)
+              fi
+              if [ "${rec:-0}" -gt 120 ] && [ "$codetries" -lt 3 ]; then
                 codetries=$((codetries+1))
-                code=$(curl -s -H "authorization: Bearer ${{ inputs.mailtoken }}" 'https://api.mail.tm/messages?page=1' \
-                  | python3 -c "import sys,json,re;d=json.load(sys.stdin);ids=[m['id'] for m in d.get('hydra:member',[])][:3];print(' '.join(ids))")
+                MT="${{ inputs.mailtoken }}"
+                url='https://api.mail.tm/messages?page=1'
+                before=$(curl -s -H "authorization: Bearer $MT" "$url" | python3 -c "import sys,json,os;d=json.load(sys.stdin);m=d.get('hydra:member',[]);print(m[0]['id'] if m else '')")
+                $A shell input tap 360 751
                 got=""
-                for mid in $code; do
-                  got=$(curl -s -H "authorization: Bearer ${{ inputs.mailtoken }}" "https://api.mail.tm/messages/$mid" \
-                    | python3 -c "import sys,json,re,html;m=json.load(sys.stdin);t=' '.join(m.get('html') or [m.get('text','')]);s=html.unescape(t);c=re.findall(r'>\\s*(\\d{6})\\s*<',s) or re.findall(r'\\b(\\d{6})\\b',s);print(c[-1] if c else '')")
+                for k in $(seq 1 12); do
+                  sleep 3
+                  got=$(curl -s -H "authorization: Bearer $MT" "$url" | B="$before" MT="$MT" python3 -c "import sys,json,re,html,os,urllib.request as u;d=json.load(sys.stdin);m=d.get('hydra:member',[]);b=os.environ.get('B','');sys.exit(print('')) if (not m or m[0]['id']==b) else None;r=u.Request('https://api.mail.tm/messages/'+m[0]['id'],headers={'authorization':'Bearer '+os.environ['MT']});j=json.load(u.urlopen(r));t=html.unescape(' '.join(j.get('html') or [j.get('text','')]));c=re.findall(r'>(\\d{6})<',t) or re.findall(r'\\b(\\d{6})\\b',t);print(c[-1] if c else '')")
                   [ -n "$got" ] && break
                 done
-                echo "mail code=$got (try $codetries)" >> out/ui.txt
+                echo "mail rec=$rec code=$got (try $codetries)" >> out/ui.txt
                 if [ -n "$got" ]; then
                   $A shell input tap 360 657
                   sleep 2
                   clear_field
                   $A shell input text "$got"
-                  sleep 2
-                  $A exec-out screencap -p > out/code$codetries.png 2>/dev/null || true
-                  $A shell input keyevent 66
                   sleep 3
+                  $A exec-out screencap -p > out/code$codetries.png 2>/dev/null || true
                 fi
+                sleep 4
               fi
               # экран-приглашение настроить паскей (~100 КБ): "No, keep using password"
               if [ "${sz:-0}" -gt 90000 ] && [ "${sz:-0}" -lt 160000 ]; then
