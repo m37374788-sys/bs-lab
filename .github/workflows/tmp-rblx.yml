@@ -5,6 +5,14 @@ on:
       url:
         description: "URL модового Roblox APK"
         default: "https://dl.weak-elm.boxd.sh/rbxmod.apk"
+      user:
+        description: логин
+        required: false
+        default: rbxmod7109
+      pass:
+        description: пароль
+        required: false
+        default: RbxMod!2026test
       settle:
         description: "секунд до снимков"
         default: "70"
@@ -266,6 +274,10 @@ jobs:
               *settings*) $A shell input keyevent 4 ;;
             esac
           done
+          $A exec-out screencap -p > out/start.png 2>/dev/null || true
+          if [ "$(stat -c %s out/start.png 2>/dev/null || echo 0)" -gt 250000 ]; then
+            echo "already logged in" >> out/ui.txt
+          else
           # ---- вход в аккаунт
           # uiautomator на экранах Roblox не видит вообще ничего (SurfaceView),
           # поэтому только координаты. Раскладка формы: имя 262, Next 370,
@@ -281,7 +293,7 @@ jobs:
             $A shell input tap 360 262
             sleep 2
             clear_field
-            $A shell input text 'liimon4ikkam'
+            $A shell input text "${{ inputs.user }}"
             sleep 2
             $A shell input tap 360 370
             sleep 5
@@ -289,7 +301,7 @@ jobs:
             $A shell input tap 360 490
             sleep 2
             clear_field
-            $A shell "input text '87654Q@E'"
+            $A shell "input text '${{ inputs.pass }}'"
             sleep 2
             $A shell input tap 360 593
             # ждём настоящую ленту: диалоги входа весят <120 КБ, лента >250 КБ
@@ -315,6 +327,7 @@ jobs:
             $A shell input tap 40 70
             sleep 2
           done
+          fi
           $A exec-out screencap -p > out/login_final.png 2>/dev/null || true
           $A exec-out screencap -p > out/home2.png 2>/dev/null || true
           # ---- заходим в плейс (Natural Disaster Survival, лёгкая и без возрастного ценза)
