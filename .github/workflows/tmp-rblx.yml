@@ -336,7 +336,8 @@ jobs:
             # ждём настоящую ленту: диалоги входа весят <120 КБ, лента >250 КБ
             ok=0
             codetries=0
-            for w in $(seq 1 20); do
+            last=0; stuck=0
+            for w in $(seq 1 30); do
               sleep 3
               $A exec-out screencap -p > out/submit$attempt.png 2>/dev/null || true
               sz=$(stat -c %s out/submit$attempt.png 2>/dev/null)
@@ -368,6 +369,15 @@ jobs:
                 $A shell input tap 40 70
                 sleep 2
                 continue
+              fi
+              # застряли на одном экране — пробуем "другой способ проверки"
+              if [ "${sz:-0}" = "$last" ]; then stuck=$((stuck+1)); else stuck=0; last=${sz:-0}; fi
+              if [ "$stuck" = 4 ]; then
+                echo "stuck -> другой способ" >> out/ui.txt
+                $A exec-out screencap -p > out/stuck$attempt-$w.png 2>/dev/null || true
+                $A shell input tap 360 689
+                stuck=0
+                sleep 3
               fi
               # экран восстановления с полем кода: синяя кнопка "Resend code"
               rec=0
