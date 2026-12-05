@@ -331,6 +331,12 @@ jobs:
               sz=$(stat -c %s out/submit$attempt.png 2>/dev/null)
               echo "submit $attempt/$w: ${sz:-0}" >> out/ui.txt
               [ "${sz:-0}" -gt 250000 ] && { ok=1; break; }
+              # экран-приглашение настроить паскей (~100 КБ): "No, keep using password"
+              if [ "${sz:-0}" -gt 90000 ] && [ "${sz:-0}" -lt 160000 ]; then
+                $A shell input tap 360 1216
+                echo "passkey skip" >> out/ui.txt
+                sleep 4
+              fi
               # 2FA: "доверять устройству" + Verify (паскей может не быть в redroid)
               [ "$w" = 4 ] && $A shell input tap 243 638
               [ "$w" = 5 ] && $A shell input tap 360 701
