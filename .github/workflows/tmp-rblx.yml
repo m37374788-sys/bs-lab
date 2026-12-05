@@ -534,9 +534,7 @@ jobs:
           $A shell "echo init > /data/local/tmp/tap.txt; chmod 644 /data/local/tmp/tap.txt"
           # первый заход с выключенным модом: настоящие прыжки движка, чтобы
           # увидеть, какие поля humanoid'а вообще меняются. Потом включаем.
-          $A shell input tap 284 287
-          sleep 1
-          $A exec-out screencap -p > out/off.png 2>/dev/null || true
+          # мод по умолчанию выключен: первые два захода — настоящие прыжки.
           for n in 1 2 3 4; do
             if [ "$n" = "3" ]; then
               echo "airjump on" >> out/ui.txt
