@@ -452,11 +452,11 @@ jobs:
           $A shell input tap 620 1190
           sleep 5
           $A exec-out screencap -p > out/play.png 2>/dev/null || true
-          # адреса humanoid из лога движка — для разбора объекта
-          ( for h in $(seq 1 120); do $A logcat -d 2>/dev/null | grep -o 'humanoid 0x[0-9a-f]*' | awk '{print $NF}' | sort -u | tail -20 > out/hum.txt; $A push out/hum.txt /data/local/tmp/hum.txt >/dev/null 2>&1; sleep 2; done ) > out/hum.log 2>&1 &
+
           for i in $(seq 1 25); do
             sleep 3
             $A exec-out screencap -p > out/arena.png 2>/dev/null || true
+            $A shell "logcat -d | grep -o 'humanoid 0x[0-9a-f]*' | awk '{print \$NF}' | sort -u | tail -20 > /data/local/tmp/hum.txt; chmod 644 /data/local/tmp/hum.txt" >/dev/null 2>&1 || true
             sz=$(stat -c %s out/arena.png 2>/dev/null)
             echo "arena $i: ${sz:-0}" >> out/ui.txt
             [ "${sz:-0}" -gt 120000 ] && [ "$i" -gt 4 ] && break
