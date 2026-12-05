@@ -518,22 +518,29 @@ jobs:
           sleep 0.4
           $A exec-out screencap -p > out/walk-b.png 2>/dev/null || true
           sleep 1
-          # ---- прыжки: земля, затем тап в воздухе
+          # ---- прыжки: тап "input tap" слишком короткий и движок его не видит,
+          # поэтому жмём кнопку прыжка удержанием. Перед каждым нажатием кладём
+          # метку — мод снимает три среза памяти (0/160/420 мс) для разбора.
+          $A shell "echo init > /data/local/tmp/tap.txt; chmod 644 /data/local/tmp/tap.txt"
           for n in 1 2 3; do
-            $A shell input tap 638 1200
-            sleep 0.2
+            $A exec-out screencap -p > out/j0-$n.png 2>/dev/null || true
             # "Disconnected / Error Code 276" — тёмный диалог по центру
-            dk=$(convert out/jump$n-a.png -crop 400x30+160+520 +repage -colorspace gray -format '%[fx:mean*255]' info: 2>/dev/null | cut -d. -f1)
+            dk=$(convert out/j0-$n.png -crop 400x30+160+520 +repage -colorspace gray -format '%[fx:mean*255]' info: 2>/dev/null | cut -d. -f1)
             if [ "${dk:-999}" -lt 90 ]; then
               echo "disconnected 276 -> reconnect ($dk)" >> out/ui.txt
               $A shell input tap 497 770
               sleep 8
             fi
+            # прыжок с земли
+            $A shell "echo g$n > /data/local/tmp/tap.txt; input swipe 620 1190 620 1180 130"
+            sleep 0.18
             $A exec-out screencap -p > out/jump$n-a.png 2>/dev/null || true
-            $A shell input tap 638 1200
-            sleep 0.25
+            sleep 0.20
+            # тап в воздухе (около вершины)
+            $A shell "echo a$n > /data/local/tmp/tap.txt; input swipe 620 1190 620 1180 130"
+            sleep 0.22
             $A exec-out screencap -p > out/jump$n-b.png 2>/dev/null || true
-            sleep 1.5
+            sleep 1.6
             $A exec-out screencap -p > out/jump$n-c.png 2>/dev/null || true
           done
           $A logcat -d > out/log_jump.txt 2>/dev/null || true
