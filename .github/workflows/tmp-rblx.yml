@@ -342,6 +342,17 @@ jobs:
               sz=$(stat -c %s out/submit$attempt.png 2>/dev/null)
               echo "submit $attempt/$w: ${sz:-0}" >> out/ui.txt
               [ "${sz:-0}" -gt 250000 ] && { ok=1; break; }
+              # веб-вью 2FA с ошибкой: белая кнопка "Reload"
+              wb=0
+              if [ -s out/submit$attempt.png ]; then
+                wb=$(convert out/submit$attempt.png -crop 600x40+60+288 +repage -colorspace gray -threshold 85% -format '%[fx:mean*w*h]' info: 2>/dev/null | cut -d. -f1)
+              fi
+              if [ "${wb:-0}" -gt 12000 ]; then
+                echo "reload 2fa" >> out/ui.txt
+                $A shell input tap 360 300
+                sleep 5
+                continue
+              fi
               # экран восстановления с полем кода: синяя кнопка "Resend code"
               rec=0
               if [ -s out/submit$attempt.png ]; then
