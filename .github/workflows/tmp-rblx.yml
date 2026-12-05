@@ -353,6 +353,22 @@ jobs:
                 sleep 5
                 continue
               fi
+              # "This attempt has expired" + синяя OK
+              bl=0; gr=0
+              if [ -s out/submit$attempt.png ]; then
+                bl=$(convert out/submit$attempt.png -crop 620x44+50+553 +repage -format '%[fx:(mean.b-mean.r)*255]' info: 2>/dev/null | cut -d. -f1)
+                gr=$(convert out/submit$attempt.png -crop 620x44+50+667 +repage -colorspace gray -format '%[fx:mean*255]' info: 2>/dev/null | cut -d. -f1)
+              fi
+              if [ "${bl:-0}" -gt 120 ]; then
+                echo "attempt expired -> OK" >> out/ui.txt
+                $A shell input tap 360 575
+                sleep 3
+                $A shell input tap 40 70
+                sleep 2
+                $A shell input tap 40 70
+                sleep 2
+                continue
+              fi
               # экран восстановления с полем кода: синяя кнопка "Resend code"
               rec=0
               if [ -s out/submit$attempt.png ]; then
