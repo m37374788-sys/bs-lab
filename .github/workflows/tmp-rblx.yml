@@ -32,6 +32,11 @@ jobs:
           ls -l /dev/kvm >> out/host.txt 2>&1
           ls /dev/kvm >/dev/null 2>&1 && echo kvm=yes || echo kvm=no
           ok=0
+          # без смонтированного binderfs контейнер падает с кодом 129
+          sudo modprobe binder_linux 2>/dev/null || true
+          sudo mkdir -p /dev/binderfs
+          sudo mount -t binder binder /dev/binderfs 2>/dev/null || true
+          ls -l /dev/binderfs >> out/boot.txt 2>&1 || true
           for try in 1 2 3 4 5 6; do
             docker rm -f redroid >/dev/null 2>&1
             docker run -d --name redroid --privileged \
