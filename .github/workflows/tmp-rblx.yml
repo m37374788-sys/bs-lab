@@ -553,12 +553,12 @@ jobs:
               sleep 8
             fi
             # прыжок с земли
-            $A shell "echo g$n > /data/local/tmp/tap.txt; input swipe 620 1190 620 1180 130"
+            $A shell "echo g$n > /data/local/tmp/tap.txt; input swipe 630 1200 630 1100 260"
             sleep 0.18
             $A exec-out screencap -p > out/jump$n-a.png 2>/dev/null || true
             sleep 0.20
             # тап в воздухе (около вершины)
-            $A shell "echo a$n > /data/local/tmp/tap.txt; input swipe 620 1190 620 1180 130"
+            $A shell "echo a$n > /data/local/tmp/tap.txt; input swipe 630 1200 630 1100 260"
             sleep 0.22
             $A exec-out screencap -p > out/jump$n-b.png 2>/dev/null || true
             sleep 1.6
