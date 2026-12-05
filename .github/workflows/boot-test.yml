@@ -19,7 +19,7 @@ jobs:
         run: |
           mkdir -p out
           sudo modprobe binder_linux 2>/dev/null || true
-          { lsmod | head -5; ls -l /dev/binderfs 2>&1; grep -w binder /proc/filesystems; } > out/env.txt
+          { lsmod | head -5; ls -l /dev/binderfs 2>&1; grep -w binder /proc/filesystems; } > out/env.txt || true
           # /dev/binderfs на свежих раннерах не смонтирован — монтируем сами
           sudo mkdir -p /dev/binderfs
           sudo mount -t binder binder /dev/binderfs >> out/env.txt 2>&1 || true
