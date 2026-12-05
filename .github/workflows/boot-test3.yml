@@ -1,0 +1,46 @@
+name: boot-test3
+on:
+  workflow_dispatch:
+jobs:
+  img:
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: i11, img: "11.0.0-latest" }
+          - { id: i12, img: "12.0.0-latest" }
+          - { id: i13, img: "13.0.0-latest" }
+          - { id: i14, img: "14.0.0-latest" }
+    steps:
+      - name: img ${{ matrix.id }}
+        run: |
+          mkdir -p out
+          uname -r > out/kernel.txt
+          sudo modprobe binder_linux 2>/dev/null || true
+          sudo mkdir -p /dev/binderfs
+          sudo mount -t binder binder /dev/binderfs 2>&1 | tee out/mount.txt
+          docker pull -q redroid/redroid:${{ matrix.img }} >/dev/null 2>&1
+          ok=0
+          for t in 1 2 3; do
+            docker rm -f rd >/dev/null 2>&1
+            docker run -d --name rd --privileged -v /dev/binderfs:/dev/binderfs \
+              redroid/redroid:${{ matrix.img }} \
+              androidboot.redroid_gpu_mode=guest androidboot.use_memfd=true \
+              ro.enable.native.bridge.exec=1 >> out/run.txt 2>&1
+            for i in $(seq 1 20); do
+              sleep 4
+              [ "$(timeout 10 docker exec rd getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && { ok=1; break; }
+            done
+            docker inspect -f "try$t {{.State.ExitCode}} {{.State.Error}}" rd >> out/res.txt 2>&1
+            docker logs rd >> out/run.txt 2>&1
+            [ "$ok" = 1 ] && break
+          done
+          echo "ok=$ok" >> out/res.txt
+          cat out/res.txt
+          [ "$ok" = 1 ]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: img-${{ matrix.id }}
+          path: out
