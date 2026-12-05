@@ -1,0 +1,51 @@
+name: boot-test2
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: a, extra: "", fg: "1" }
+          - { id: b, extra: "", fg: "0" }
+          - { id: c, extra: "--network host", fg: "0" }
+          - { id: d, extra: "--cgroupns host --pid host", fg: "0" }
+          - { id: e, extra: "--security-opt label=disable --security-opt apparmor=unconfined", fg: "0" }
+    steps:
+      - name: probe ${{ matrix.id }}
+        run: |
+          mkdir -p out
+          sudo modprobe binder_linux 2>/dev/null || true
+          sudo mkdir -p /dev/binderfs
+          sudo mount -t binder binder /dev/binderfs 2>&1 | tee out/mount.txt
+          { docker info 2>&1 | grep -iE 'cgroup|security|rootless|storage' ; uname -a; cat /proc/version; ls /sys/fs/cgroup | head -5; } > out/sys.txt 2>&1
+          docker run --rm --privileged busybox sh -c 'echo privileged-ok' > out/busybox.txt 2>&1
+          docker pull -q redroid/redroid:14.0.0-latest >/dev/null 2>&1
+          if [ "${{ matrix.fg }}" = "1" ]; then
+            timeout 70 docker run --privileged ${{ matrix.extra }} \
+              -v /dev/binderfs:/dev/binderfs \
+              redroid/redroid:14.0.0-latest \
+              androidboot.redroid_gpu_mode=guest androidboot.use_memfd=true \
+              ro.enable.native.bridge.exec=1 > out/fg.txt 2>&1
+            echo "fg rc=$?" >> out/fg.txt
+          else
+            docker run -d --name rd --privileged ${{ matrix.extra }} \
+              -v /dev/binderfs:/dev/binderfs \
+              redroid/redroid:14.0.0-latest \
+              androidboot.redroid_gpu_mode=guest androidboot.use_memfd=true \
+              ro.enable.native.bridge.exec=1 > out/run.txt 2>&1
+            for i in $(seq 1 15); do
+              sleep 4
+              [ "$(timeout 10 docker exec rd getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break
+            done
+            docker inspect -f '{{.State.ExitCode}} {{.State.Error}}' rd >> out/run.txt 2>&1
+            docker logs rd >> out/run.txt 2>&1
+          fi
+          tail -20 out/fg.txt out/run.txt 2>/dev/null
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe-${{ matrix.id }}
+          path: out
