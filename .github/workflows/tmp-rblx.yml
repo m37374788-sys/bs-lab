@@ -532,7 +532,18 @@ jobs:
           # поэтому жмём кнопку прыжка удержанием. Перед каждым нажатием кладём
           # метку — мод снимает три среза памяти (0/160/420 мс) для разбора.
           $A shell "echo init > /data/local/tmp/tap.txt; chmod 644 /data/local/tmp/tap.txt"
-          for n in 1 2 3; do
+          # первый заход с выключенным модом: настоящие прыжки движка, чтобы
+          # увидеть, какие поля humanoid'а вообще меняются. Потом включаем.
+          $A shell input tap 284 287
+          sleep 1
+          $A exec-out screencap -p > out/off.png 2>/dev/null || true
+          for n in 1 2 3 4; do
+            if [ "$n" = "3" ]; then
+              echo "airjump on" >> out/ui.txt
+              $A shell input tap 284 287
+              sleep 1
+              $A exec-out screencap -p > out/on.png 2>/dev/null || true
+            fi
             $A exec-out screencap -p > out/j0-$n.png 2>/dev/null || true
             # "Disconnected / Error Code 276" — тёмный диалог по центру
             dk=$(convert out/j0-$n.png -crop 400x30+160+520 +repage -colorspace gray -format '%[fx:mean*255]' info: 2>/dev/null | cut -d. -f1)
