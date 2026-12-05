@@ -25,7 +25,12 @@ on:
 jobs:
   r:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        id: [1, 2, 3]
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: deps
@@ -55,7 +60,7 @@ jobs:
           sudo mount -t binder binder /dev/binderfs 2>> out/boot.txt || sudo mount -t binder binder /dev/binderfs 2>> out/boot.txt
           mount | grep binder >> out/boot.txt 2>&1 || true
           ls -l /dev/binderfs >> out/boot.txt 2>&1 || true
-          for try in $(seq 1 8); do
+          for try in $(seq 1 6); do
             docker rm -f redroid >/dev/null 2>&1
             MEM="--memory 6g"; [ $((try % 2)) = 0 ] && MEM=""
             MEMFD=true; [ $((try % 3)) = 0 ] && MEMFD=false
@@ -69,7 +74,7 @@ jobs:
                             ro.dalvik.vm.isa.arm=ndk_translation \
               ro.dalvik.vm.isa.arm64=ndk_translation \
               ro.enable.native.bridge.exec=1 >> out/boot.txt 2>&1
-            for i in $(seq 1 10); do
+            for i in $(seq 1 7); do
               sleep 4
               s=$(timeout 10 docker exec redroid getprop sys.boot_completed 2>/dev/null | tr -d '\r')
               [ "$s" = "1" ] && break
@@ -454,6 +459,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: rblx
+          name: rblx-${{ matrix.id }}
           path: out/
           if-no-files-found: warn
