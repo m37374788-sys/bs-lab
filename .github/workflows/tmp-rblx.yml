@@ -373,9 +373,16 @@ jobs:
               # застряли на одном экране — пробуем "другой способ проверки"
               if [ "${sz:-0}" = "$last" ]; then stuck=$((stuck+1)); else stuck=0; last=${sz:-0}; fi
               if [ "$stuck" = 4 ]; then
-                echo "stuck -> другой способ" >> out/ui.txt
+                em=0
+                [ -s out/submit$attempt.png ] && em=$(convert out/submit$attempt.png -crop 60x28+112+590 +repage -colorspace gray -threshold 55% -format '%[fx:mean*w*h]' info: 2>/dev/null | cut -d. -f1)
                 $A exec-out screencap -p > out/stuck$attempt-$w.png 2>/dev/null || true
-                $A shell input tap 360 689
+                if [ "${em:-0}" -gt 150 ]; then
+                  echo "stuck -> email" >> out/ui.txt
+                  $A shell input tap 360 603
+                else
+                  echo "stuck -> другой способ" >> out/ui.txt
+                  $A shell input tap 360 689
+                fi
                 stuck=0
                 sleep 3
               fi
