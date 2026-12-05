@@ -519,18 +519,24 @@ jobs:
           $A exec-out screencap -p > out/walk-b.png 2>/dev/null || true
           sleep 1
           # ---- прыгаем только в живом раунде: карточка лобби белая (mean ~222),
-          # мир под ней тёмный и цветной (26..111). Ждём два подряд чистых кадра.
+          # мир под ней тёмный (26..111). Ждём кадр без карточки и с персонажами
+          # (мод пишет в logcat "beat: чел N"), два раза подряд.
           ok=0
-          for i in $(seq 1 30); do
+          for i in $(seq 1 40); do
             $A exec-out screencap -p > out/card.png 2>/dev/null || true
             cm=$(convert out/card.png -crop 680x640+20+370 +repage -colorspace gray -format '%[fx:mean*255]' info: 2>/dev/null | cut -d. -f1)
-            echo "card $i: ${cm:-999}" >> out/ui.txt
-            if [ "${cm:-999}" -lt 150 ]; then
+            dk=$(convert out/card.png -crop 400x30+160+520 +repage -colorspace gray -format '%[fx:mean*255]' info: 2>/dev/null | cut -d. -f1)
+            n=$($A logcat -d -s RbxMod 2>/dev/null | grep 'beat:' | tail -1 | sed -n 's/.*чел \([0-9]*\).*/\1/p')
+            echo "card $i: ${cm:-999} чел ${n:-0}" >> out/ui.txt
+            if [ "${dk:-999}" -lt 90 ]; then
+              $A shell input tap 497 770
+              ok=0
+            elif [ "${cm:-999}" -lt 150 ] && [ "${n:-0}" -gt 2 ]; then
               ok=$((ok+1))
               [ "$ok" -ge 2 ] && break
             else
               ok=0
-              $A shell input tap 360 933
+              [ "${cm:-999}" -ge 150 ] && $A shell input tap 360 933
             fi
             sleep 2
           done
