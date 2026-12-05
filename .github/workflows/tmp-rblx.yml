@@ -45,7 +45,8 @@ jobs:
           sudo mkdir -p /dev/binderfs
           sudo mount -t binder binder /dev/binderfs 2>/dev/null || true
           ls -l /dev/binderfs >> out/boot.txt 2>&1 || true
-          for try in 1 2 3 4 5 6; do
+          sudo mount -t binder binder /dev/binderfs 2>/dev/null || true
+          for try in 1 2 3 4 5 6 7 8; do
             docker rm -f redroid >/dev/null 2>&1
             docker run -d --name redroid --privileged \
               -v /dev/binderfs:/dev/binderfs \
@@ -56,7 +57,7 @@ jobs:
               androidboot.redroid_dpi=240 androidboot.use_memfd=true \
                             ro.dalvik.vm.isa.arm=ndk_translation \
               ro.dalvik.vm.isa.arm64=ndk_translation \
-              ro.enable.native.bridge.exec=1 >/dev/null
+              ro.enable.native.bridge.exec=1 >> out/boot.txt 2>&1
             for i in $(seq 1 25); do
               sleep 4
               s=$(timeout 10 docker exec redroid getprop sys.boot_completed 2>/dev/null | tr -d '\r')
