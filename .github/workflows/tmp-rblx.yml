@@ -440,6 +440,10 @@ jobs:
           fi
           $A exec-out screencap -p > out/login_final.png 2>/dev/null || true
           $A exec-out screencap -p > out/home2.png 2>/dev/null || true
+          # одинаковый аккаунт в трёх заданиях: разносим заход в плейс,
+          # иначе сосед выбивает с "Error Code 276"
+          stg=$(( ( ${{ matrix.id }} - 1 ) * 110 ))
+          [ "$stg" -gt 0 ] && { echo "stagger ${stg}s" >> out/ui.txt; sleep "$stg"; }
           # ---- заходим в плейс (Natural Disaster Survival, лёгкая и без возрастного ценза)
           $A shell "am start -a android.intent.action.VIEW -d 'roblox://experiences/start?placeId=189707'" > out/deep.txt 2>&1
           sleep 12
@@ -483,6 +487,13 @@ jobs:
           for n in 1 2 3; do
             $A shell input tap 638 1200
             sleep 0.2
+            # "Disconnected / Error Code 276" — тёмный диалог по центру
+            dk=$(convert out/jump$n-a.png -crop 400x30+160+520 +repage -colorspace gray -format '%[fx:mean*255]' info: 2>/dev/null | cut -d. -f1)
+            if [ "${dk:-999}" -lt 90 ]; then
+              echo "disconnected 276 -> reconnect ($dk)" >> out/ui.txt
+              $A shell input tap 497 770
+              sleep 8
+            fi
             $A exec-out screencap -p > out/jump$n-a.png 2>/dev/null || true
             $A shell input tap 638 1200
             sleep 0.25
