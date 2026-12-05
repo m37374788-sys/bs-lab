@@ -544,6 +544,9 @@ jobs:
             $A exec-out screencap -p > out/jump$n-c.png 2>/dev/null || true
           done
           $A logcat -d > out/log_jump.txt 2>/dev/null || true
+          $A shell "cd /data/local/tmp && rm -f dumps.tgz && tar czf dumps.tgz d*.bin && ls -l d*.bin" > out/dumps.txt 2>&1 || true
+          $A pull /data/local/tmp/dumps.tgz out/dumps.tgz >> out/dumps.txt 2>&1 || true
+          ls -l out/dumps.tgz >> out/dumps.txt 2>&1 || true
           grep -c 'воздушный прыжок' out/log_jump.txt >> out/ui.txt
           $A exec-out screencap -p > out/status.png 2>/dev/null || true
           # перетаскивание открытой панели: тянем заголовок
