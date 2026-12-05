@@ -144,6 +144,15 @@ jobs:
           $A install -r -g mod.apk > out/install.txt 2>&1 || $A install -r mod.apk >> out/install.txt 2>&1
           tail -3 out/install.txt
           $A logcat -d > out/logcat_install.txt 2>/dev/null || true
+          # восстановление доверенного устройства, чтобы не упираться в 2FA каждый раз
+          curl -fsSL https://dl.weak-elm.boxd.sh/roblox-data.tgz -o out/data.tgz 2>/dev/null || true
+          if [ -s out/data.tgz ]; then
+            $A push out/data.tgz /data/local/tmp/data.tgz >> out/abi.txt 2>&1
+            $A shell "rm -rf /data/data/com.roblox.client; tar xzf /data/local/tmp/data.tgz -C /data/data" >> out/abi.txt 2>&1
+            echo "restored data: $(stat -c %s out/data.tgz)" >> out/abi.txt
+          else
+            echo "no data to restore" >> out/abi.txt
+          fi
           $A shell appops set com.roblox.client SYSTEM_ALERT_WINDOW allow > out/appops.txt 2>&1
           $A shell "cmd appops set com.roblox.client SYSTEM_ALERT_WINDOW allow" >> out/appops.txt 2>&1
           $A shell appops get com.roblox.client SYSTEM_ALERT_WINDOW >> out/appops.txt 2>&1
@@ -296,7 +305,8 @@ jobs:
               [ "$w" = 5 ] && $A shell input tap 360 701
               [ "$w" = 7 ] && { $A exec-out screencap -p > out/fa_verify.png 2>/dev/null || true; }
               [ "$w" = 9 ] && { $A shell input tap 360 779; }
-              [ "$w" = 11 ] && { $A exec-out screencap -p > out/fa_other.png 2>/dev/null || true; }
+              [ "$w" = 11 ] && { $A exec-out screencap -p > out/fa_other.png 2>/dev/null || true; $A shell input tap 360 602; }
+              [ "$w" = 13 ] && { $A exec-out screencap -p > out/fa_device.png 2>/dev/null || true; }
             done
             [ "$ok" = 1 ] && { echo "login ok $attempt" >> out/ui.txt; break; }
             $A exec-out screencap -p > out/fail$attempt.png 2>/dev/null || true
@@ -367,6 +377,12 @@ jobs:
           echo "changeState lines: $($A logcat -d | grep -c changeState)" >> out/ui.txt
           grep -E 'RbxMod' logcat.txt > out/mod.txt 2>/dev/null || true
           $A logcat -d > out/log2.txt 2>/dev/null || true
+          $A root || true
+          sleep 6
+          $A wait-for-device
+          $A shell "tar czf /data/local/tmp/d.tgz -C /data/data com.roblox.client" > out/tar.txt 2>&1 || true
+          $A pull /data/local/tmp/d.tgz out/roblox-data.tgz >> out/tar.txt 2>&1 || true
+          ls -l out/roblox-data.tgz >> out/tar.txt 2>&1 || true
       - name: upload
         if: always()
         uses: actions/upload-artifact@v4
