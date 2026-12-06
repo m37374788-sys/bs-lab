@@ -552,14 +552,12 @@ jobs:
           echo "airjump on" >> out/ui.txt
           $A shell "echo 1 > /data/local/tmp/air.txt"
           # походить: по сменам состояния мод ищет своего персонажа
-          for _ in 1 2 3; do
-            $A shell input swipe 90 1190 90 1000 500
-            sleep 0.5
-            $A shell input swipe 90 1190 90 1260 500
-            sleep 0.5
+          for _ in 1 2; do
+            $A shell input swipe 90 1190 90 1050 400
+            sleep 0.6
           done
           sleep 1
-          for n in 1 2 3 4; do
+          for n in 1 2 3 4 5 6 7 8; do
             $A exec-out screencap -p > out/j0-$n.png 2>/dev/null || true
             # "Disconnected / Error Code 276" — тёмный диалог по центру
             dk=$(convert out/j0-$n.png -crop 400x30+160+520 +repage -colorspace gray -format '%[fx:mean*255]' info: 2>/dev/null | cut -d. -f1)
