@@ -549,13 +549,10 @@ jobs:
           # увидеть, какие поля humanoid'а вообще меняются. Потом включаем.
           # мод по умолчанию выключен: первые два захода — настоящие прыжки.
           # тумблер дёргаем файлом, экранные тапы по нему слишком ненадёжны
+          echo "airjump on" >> out/ui.txt
+          $A shell "echo 1 > /data/local/tmp/air.txt"
+          sleep 1
           for n in 1 2 3 4; do
-            if [ "$n" = "3" ]; then
-              echo "airjump on" >> out/ui.txt
-              $A shell "echo 1 > /data/local/tmp/air.txt"
-              sleep 2
-              $A exec-out screencap -p > out/on.png 2>/dev/null || true
-            fi
             $A exec-out screencap -p > out/j0-$n.png 2>/dev/null || true
             # "Disconnected / Error Code 276" — тёмный диалог по центру
             dk=$(convert out/j0-$n.png -crop 400x30+160+520 +repage -colorspace gray -format '%[fx:mean*255]' info: 2>/dev/null | cut -d. -f1)
@@ -566,16 +563,15 @@ jobs:
             fi
             # кадр до нажатия
             $A exec-out screencap -p > out/jump$n-a.png 2>/dev/null || true
-            # нажатие с земли (в фоне) и кадр через 0.12 с — персонаж должен подняться
+            # прыжок с земли: движок прыгает, мод опознаёт своего персонажа
             $A shell "echo g$n > /data/local/tmp/tap.txt; input swipe 630 1200 630 1100 260 &"
+            sleep 0.30
+            # персонаж в воздухе: второе нажатие (мод подставляет состояние)
+            $A shell "echo a$n > /data/local/tmp/tap.txt; input swipe 630 1200 630 1100 160 &"
             sleep 0.12
             $A exec-out screencap -p > out/jump$n-b.png 2>/dev/null || true
-            sleep 0.5
-            # персонаж в воздухе — кадр и воздушное нажатие
+            sleep 0.45
             $A exec-out screencap -p > out/jump$n-c.png 2>/dev/null || true
-            $A shell "echo a$n > /data/local/tmp/tap.txt; input swipe 630 1200 630 1100 260 &"
-            sleep 0.12
-            $A exec-out screencap -p > out/jump$n-d.png 2>/dev/null || true
             sleep 0.9
           done
           $A logcat -d > out/log_jump.txt 2>/dev/null || true
