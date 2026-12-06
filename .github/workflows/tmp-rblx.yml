@@ -561,6 +561,7 @@ jobs:
               $A shell input tap 497 770
               sleep 8
             fi
+            $A shell "logcat -d | grep -o 'humanoid 0x[0-9a-f]*' | awk '{print \$NF}' | sort -u | tail -80 > /data/local/tmp/hum.txt; chmod 644 /data/local/tmp/hum.txt" >/dev/null 2>&1 || true
             # кадр до нажатия
             $A exec-out screencap -p > out/jump$n-a.png 2>/dev/null || true
             # прыжок с земли: движок прыгает, мод опознаёт своего персонажа
