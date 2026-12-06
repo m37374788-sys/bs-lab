@@ -147,6 +147,18 @@ jobs:
           $A logcat -d -v threadtime > out/logcat.txt 2>&1 || true
           $A shell 'dumpsys dropbox --print data_app_crash' > out/crash.txt 2>&1 || true
           $A shell 'cat /proc/meminfo | head -3' > out/sysmem.txt 2>&1 || true
+          # direct deep link into a live stream, then look for an actual media session
+          $A shell am start-foreground-service -n com.boxd.floatube/.FloatingService -a com.boxd.floatube.START -e url "https://m.youtube.com/watch?v=jfKfPfyJRdk" || true
+          sleep 30
+          shot 12_direct_url
+          $A shell 'dumpsys media_session | grep -iE "floatube|youtube|state=" | head -20' > out/media.txt 2>&1 || true
+          $A shell 'dumpsys audio | grep -iE "floatube|player piid" | tail -10' > out/audio2.txt 2>&1 || true
+          # close through the notification action intent
+          $A shell am start-service -n com.boxd.floatube/.FloatingService -a com.boxd.floatube.CLOSE || true
+          sleep 5
+          shot 13_closed
+          $A shell 'dumpsys activity services com.boxd.floatube' > out/services_closed.txt 2>&1 || true
+          $A shell 'dumpsys window | grep mCurrentFocus' > out/focus_closed.txt 2>&1 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
