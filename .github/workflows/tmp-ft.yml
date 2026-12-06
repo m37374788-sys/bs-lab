@@ -1,0 +1,138 @@
+name: tmp-ft
+on:
+  workflow_dispatch: {}
+jobs:
+  t:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq android-tools-adb unzip python3 >/dev/null
+          sudo modprobe binder_linux
+          sudo mkdir -p /dev/binderfs
+          sudo mount -t binder binder /dev/binderfs
+          ls -l /dev/binderfs | head -2
+      - name: redroid
+        run: |
+          set -e
+          docker pull redroid/redroid:14.0.0-latest >/dev/null
+          boot() {
+            docker rm -f rd >/dev/null 2>&1 || true
+            docker run -d --name rd --privileged -v /dev/binderfs:/dev/binderfs \
+              -p 127.0.0.1:5555:5555 --memory 5g redroid/redroid:14.0.0-latest \
+              androidboot.redroid_gpu_mode=guest \
+              androidboot.redroid_width=720 androidboot.redroid_height=1280 \
+              androidboot.redroid_fps=30 androidboot.redroid_dpi=240 \
+              androidboot.use_memfd=true androidboot.redroid_default_rotation=0 \
+              >/tmp/r.out 2>/tmp/r.err || { echo "run: $(head -2 /tmp/r.err)"; return 1; }
+            local d=$((SECONDS + 120))
+            until [ $SECONDS -ge $d ]; do
+              [ "$(timeout 10 docker exec rd getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && return 0
+              docker inspect -f '{{.State.Running}}' rd 2>/dev/null | grep -q true || return 1
+            done
+            return 1
+          }
+          for a in 1 2 3 4 5 6; do boot && { echo "booted $a"; exit 0; }; docker logs rd 2>&1 | tail -6; done
+          exit 1
+      - name: install
+        run: |
+          set -e
+          A="timeout 300 adb -s 127.0.0.1:5555"
+          timeout 30 adb connect 127.0.0.1:5555 || true
+          $A wait-for-device
+          $A shell 'svc power stayon true'
+          $A shell 'settings put system screen_off_timeout 2147483647'
+          $A shell 'settings put global window_animation_scale 0'
+          $A shell 'settings put global transition_animation_scale 0'
+          $A shell 'settings put global animator_duration_scale 0'
+          $A shell input keyevent 82 || true
+          curl -sfL -o /tmp/ft.apk https://dl.weak-elm.boxd.sh/FloatTube.apk
+          unzip -l /tmp/ft.apk | grep -E 'lib/' || true
+          $A install -r -g /tmp/ft.apk
+          $A shell appops set com.boxd.floatube SYSTEM_ALERT_WINDOW allow
+          $A shell appops get com.boxd.floatube SYSTEM_ALERT_WINDOW
+          $A shell pm grant com.boxd.floatube android.permission.POST_NOTIFICATIONS || true
+          $A shell dumpsys package com.boxd.floatube | grep -E 'versionName|primaryCpuAbi' || true
+      - name: run
+        if: always()
+        run: |
+          A="timeout 300 adb -s 127.0.0.1:5555"
+          mkdir -p out
+          shot() { $A exec-out screencap -p > "out/$1.png" 2>/dev/null || true; ls -l "out/$1.png" | awk '{print $5}'; }
+          dump() { timeout 60 $A exec-out uiautomator dump /dev/tty 2>/dev/null > /tmp/ui.xml || true; grep -c '<node' /tmp/ui.xml || true; }
+          cx() { python3 - "$1" <<'PY'
+import re,sys
+try: x=open('/tmp/ui.xml',encoding='utf-8',errors='ignore').read()
+except Exception: raise SystemExit(1)
+p=sys.argv[1]
+for m in re.finditer(r'<node[^>]*>',x):
+    t=m.group(0)
+    if p in t:
+        b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',t)
+        if b:
+            a=list(map(int,b.groups()));print((a[0]+a[2])//2,(a[1]+a[3])//2);break
+PY
+}
+          $A logcat -c || true
+          $A shell am start -W -n com.boxd.floatube/.MainActivity
+          sleep 12
+          shot 01_home
+          $A shell input swipe 360 900 360 400 300; sleep 1
+          $A shell input swipe 360 900 360 450 300; sleep 2
+          shot 02_scrolled
+          dump
+          read X Y <<<"$(cx 'Запустить YouTube')"
+          echo "cta=$X,$Y"
+          [ -n "${X:-}" ] && $A shell input tap "$X" "$Y"
+          sleep 30
+          shot 03_overlay
+          dump
+          read GX GY <<<"$(cx 'content-desc=\"Перетащить\"')"
+          echo "grip=$GX,$GY"
+          if [ -n "${GX:-}" ]; then $A shell input swipe "$GX" "$GY" 120 260 800; fi
+          sleep 3
+          shot 04_dragged
+          dump
+          read RX RY <<<"$(cx 'content-desc=\"Изменить размер\"')"
+          echo "handle=$RX,$RY"
+          if [ -n "${RX:-}" ]; then $A shell input swipe "$RX" "$RY" $((RX+180)) $((RY+300)) 800; fi
+          sleep 3
+          shot 05_resized
+          $A shell input swipe 360 500 360 900 400
+          sleep 5
+          shot 06_scrolled_web
+          dump
+          read MX MY <<<"$(cx 'content-desc=\"Свернуть\"')"
+          echo "min=$MX,$MY"
+          if [ -n "${MX:-}" ]; then $A shell input tap "$MX" "$MY"; fi
+          sleep 3
+          shot 07_bubble
+          dump
+          read BX BY <<<"$(cx 'content-desc=\"Развернуть\"')"
+          echo "bubble=$BX,$BY"
+          if [ -n "${BX:-}" ]; then $A shell input tap "$BX" "$BY"; fi
+          sleep 2
+          shot 08_restored
+          $A shell input keyevent KEYCODE_HOME
+          sleep 20
+          shot 09_after_home
+          $A shell 'pidof com.boxd.floatube' > out/pid.txt 2>&1 || true
+          $A shell 'dumpsys window | grep -E "mCurrentFocus|mFocusedApp"' > out/focus.txt 2>&1 || true
+          $A shell 'dumpsys activity services com.boxd.floatube' > out/services.txt 2>&1 || true
+          $A shell 'dumpsys meminfo com.boxd.floatube' > out/meminfo.txt 2>&1 || true
+          $A shell 'dumpsys notification --noredact | grep -A3 floatube' > out/notif.txt 2>&1 || true
+          $A shell 'cat /proc/meminfo | head -3' > out/sysmem.txt 2>&1 || true
+          $A logcat -d -v threadtime > out/logcat.txt 2>&1 || true
+          $A shell 'dumpsys dropbox --print data_app_crash' > out/crash.txt 2>&1 || true
+          $A shell 'am start -n com.boxd.floatube/.MainActivity' || true
+          sleep 4
+          shot 10_activity_again
+          $A shell input tap 60 1180 || true
+          $A exec-out screencap -p > out/11_before_tap.png 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ft
+          path: out/
