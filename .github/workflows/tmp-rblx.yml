@@ -564,17 +564,19 @@ jobs:
               $A shell input tap 497 770
               sleep 8
             fi
-            # прыжок с земли
-            $A shell "echo g$n > /data/local/tmp/tap.txt; input swipe 630 1200 630 1100 260"
-            # 0.55 с — персонаж уже в воздухе, до кадра успевает дойти
-            sleep 0.55
+            # кадр до нажатия
             $A exec-out screencap -p > out/jump$n-a.png 2>/dev/null || true
-            # длинное нажатие в воздухе: при включённом моде даёт второй прыжок
-            $A shell "echo a$n > /data/local/tmp/tap.txt; input swipe 630 1200 630 1100 500"
+            # нажатие с земли (в фоне) и кадр через 0.12 с — персонаж должен подняться
+            $A shell "echo g$n > /data/local/tmp/tap.txt; input swipe 630 1200 630 1100 260 &"
+            sleep 0.12
             $A exec-out screencap -p > out/jump$n-b.png 2>/dev/null || true
-            sleep 0.55
+            sleep 0.5
+            # персонаж в воздухе — кадр и воздушное нажатие
             $A exec-out screencap -p > out/jump$n-c.png 2>/dev/null || true
-            sleep 1.2
+            $A shell "echo a$n > /data/local/tmp/tap.txt; input swipe 630 1200 630 1100 260 &"
+            sleep 0.12
+            $A exec-out screencap -p > out/jump$n-d.png 2>/dev/null || true
+            sleep 0.9
           done
           $A logcat -d > out/log_jump.txt 2>/dev/null || true
           $A shell "cd /sdcard/Android/data/com.roblox.client/files 2>/dev/null && rm -f dumps.tgz && tar czf /data/local/tmp/dumps.tgz d*.bin x*.bin && ls -l d*.bin; cp /data/local/tmp/dumps.tgz /sdcard/" > out/dumps.txt 2>&1 || true
