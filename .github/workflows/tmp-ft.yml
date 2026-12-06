@@ -153,8 +153,11 @@ jobs:
           shot 12_direct_url
           $A shell 'dumpsys media_session | grep -iE "floatube|youtube|state=" | head -20' > out/media.txt 2>&1 || true
           $A shell 'dumpsys audio | grep -iE "floatube|player piid" | tail -10' > out/audio2.txt 2>&1 || true
-          # close through the notification action intent
-          $A shell am start-service -n com.boxd.floatube/.FloatingService -a com.boxd.floatube.CLOSE || true
+          # close through the header X button
+          dump beforeclose
+          read CX CY <<<"$(cx 'content-desc="Закрыть"')"
+          echo "close=$CX,$CY"
+          if [ -n "${CX:-}" ]; then $A shell input tap "$CX" "$CY"; fi
           sleep 5
           shot 13_closed
           $A shell 'dumpsys activity services com.boxd.floatube' > out/services_closed.txt 2>&1 || true
