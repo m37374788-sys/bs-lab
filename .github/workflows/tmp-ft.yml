@@ -79,65 +79,74 @@ jobs:
         run: |
           A="timeout 120 adb -s 127.0.0.1:5555"
           mkdir -p out
-          shot() { $A exec-out screencap -p > "out/$1.png" 2>/dev/null || true; ls -l "out/$1.png" | awk '{print $5}'; }
-          dump() { timeout 60 $A exec-out uiautomator dump /dev/tty 2>/dev/null > /tmp/ui.xml || true; grep -c '<node' /tmp/ui.xml || true; }
+          shot() { $A exec-out screencap -p > "out/$1.png" 2>/dev/null || true; echo "shot $1 $(stat -c%s "out/$1.png" 2>/dev/null)"; }
+          dump() { timeout 60 $A exec-out uiautomator dump /dev/tty 2>/dev/null > /tmp/ui.xml || true; cp /tmp/ui.xml "out/ui_$1.xml" 2>/dev/null || true; }
           cx() { python3 /tmp/cx.py "$1"; }
           $A logcat -c || true
           $A shell am start -W -n com.boxd.floatube/.MainActivity
-          sleep 12
+          sleep 10
           shot 01_home
-          $A shell input swipe 360 900 360 400 300; sleep 1
-          $A shell input swipe 360 900 360 450 300; sleep 2
-          shot 02_scrolled
-          dump
+          dump home
           read X Y <<<"$(cx 'Запустить YouTube')"
           echo "cta=$X,$Y"
-          [ -n "${X:-}" ] && $A shell input tap "$X" "$Y"
-          sleep 30
-          shot 03_overlay
-          dump
-          read GX GY <<<"$(cx 'content-desc=\"Перетащить\"')"
-          echo "grip=$GX,$GY"
-          if [ -n "${GX:-}" ]; then $A shell input swipe "$GX" "$GY" 120 260 800; fi
-          sleep 3
-          shot 04_dragged
-          dump
-          read RX RY <<<"$(cx 'content-desc=\"Изменить размер\"')"
-          echo "handle=$RX,$RY"
-          if [ -n "${RX:-}" ]; then $A shell input swipe "$RX" "$RY" $((RX+180)) $((RY+300)) 800; fi
-          sleep 3
-          shot 05_resized
-          $A shell input swipe 360 500 360 900 400
+          $A shell input tap "$X" "$Y"
+          sleep 25
+          shot 02_overlay
+          dump overlay
+          # keyboard / text input inside the overlay webview
+          $A shell input tap 360 550
           sleep 5
-          shot 06_scrolled_web
-          dump
-          read MX MY <<<"$(cx 'content-desc=\"Свернуть\"')"
+          shot 03_search_focus
+          $A shell input text "lofi"
+          sleep 4
+          shot 04_typed
+          $A shell input keyevent 66
+          sleep 15
+          shot 05_results
+          dump results
+          $A shell input tap 220 700
+          sleep 25
+          shot 06_video
+          dump video
+          # drag by the grip
+          read GX GY <<<"$(cx 'content-desc="Перетащить"')"
+          echo "grip=$GX,$GY"
+          if [ -n "${GX:-}" ]; then $A shell input swipe "$GX" "$GY" $((GX+120)) $((GY+220)) 900; fi
+          sleep 3
+          shot 07_dragged
+          dump dragged
+          # resize by the handle
+          read RX RY <<<"$(cx 'content-desc="Изменить размер"')"
+          echo "handle=$RX,$RY"
+          if [ -n "${RX:-}" ]; then $A shell input swipe "$RX" "$RY" $((RX-150)) $((RY-250)) 900; fi
+          sleep 3
+          shot 08_resized
+          dump resized
+          # minimize to bubble and back
+          read MX MY <<<"$(cx 'content-desc="Свернуть"')"
           echo "min=$MX,$MY"
           if [ -n "${MX:-}" ]; then $A shell input tap "$MX" "$MY"; fi
           sleep 3
-          shot 07_bubble
-          dump
-          read BX BY <<<"$(cx 'content-desc=\"Развернуть\"')"
+          shot 09_bubble
+          dump bubble
+          read BX BY <<<"$(cx 'content-desc="Развернуть"')"
           echo "bubble=$BX,$BY"
           if [ -n "${BX:-}" ]; then $A shell input tap "$BX" "$BY"; fi
-          sleep 2
-          shot 08_restored
+          sleep 3
+          shot 10_restored
+          # background: home, check the service survives and audio keeps playing
           $A shell input keyevent KEYCODE_HOME
-          sleep 20
-          shot 09_after_home
+          sleep 25
+          shot 11_after_home
           $A shell 'pidof com.boxd.floatube' > out/pid.txt 2>&1 || true
           $A shell 'dumpsys window | grep -E "mCurrentFocus|mFocusedApp"' > out/focus.txt 2>&1 || true
           $A shell 'dumpsys activity services com.boxd.floatube' > out/services.txt 2>&1 || true
           $A shell 'dumpsys meminfo com.boxd.floatube' > out/meminfo.txt 2>&1 || true
-          $A shell 'dumpsys notification --noredact | grep -A3 floatube' > out/notif.txt 2>&1 || true
-          $A shell 'cat /proc/meminfo | head -3' > out/sysmem.txt 2>&1 || true
+          $A shell 'dumpsys audio | grep -iE "player|focus" | head -20' > out/audio.txt 2>&1 || true
+          $A shell 'dumpsys notification --noredact | grep -B2 -A6 floatube' > out/notif.txt 2>&1 || true
           $A logcat -d -v threadtime > out/logcat.txt 2>&1 || true
           $A shell 'dumpsys dropbox --print data_app_crash' > out/crash.txt 2>&1 || true
-          $A shell 'am start -n com.boxd.floatube/.MainActivity' || true
-          sleep 4
-          shot 10_activity_again
-          $A shell input tap 60 1180 || true
-          $A exec-out screencap -p > out/11_before_tap.png 2>/dev/null || true
+          $A shell 'cat /proc/meminfo | head -3' > out/sysmem.txt 2>&1 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
