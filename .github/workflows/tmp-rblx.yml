@@ -569,8 +569,10 @@ jobs:
             $A shell "logcat -d | grep -o 'humanoid 0x[0-9a-f]*' | awk '{print \$NF}' | sort -u | tail -80 > /data/local/tmp/hum.txt; chmod 644 /data/local/tmp/hum.txt" >/dev/null 2>&1 || true
             # кадр до нажатия
             $A exec-out screencap -p > out/jump$n-a.png 2>/dev/null || true
-            # одно нажатие с земли; второй прыжок в воздухе мод жмёт сам
+            # два настоящих нажатия подряд: второе уже в воздухе
             $A shell "echo g$n > /data/local/tmp/tap.txt; input swipe 630 1200 630 1100 160 &"
+            sleep 0.20
+            $A shell "echo a$n > /data/local/tmp/tap.txt; input swipe 630 1200 630 1100 160 &"
             for k in 1 2 3 4 5 6; do
               sleep 0.07
               $A exec-out screencap -p > out/jump$n-$k.png 2>/dev/null || true
