@@ -34,6 +34,10 @@ on:
         description: "Optional: horizontal swipe delta (px) on the skin doll after menu shots"
         required: false
         default: ""
+      swipe_ms:
+        description: "Swipe duration in ms"
+        required: false
+        default: "300"
 jobs:
   phone:
     runs-on: ubuntu-24.04-arm
@@ -47,6 +51,7 @@ jobs:
       OVERLAY: ${{ inputs.overlay }}
       DEEP_LINK: ${{ inputs.deep_link }}
       SWIPE_DX: ${{ inputs.swipe_dx }}
+      SWIPE_MS: ${{ inputs.swipe_ms }}
     steps:
       - name: deps
         run: |
@@ -170,7 +175,7 @@ jobs:
           shot 05_menu_late
           for i in 1 2 3 4 5 6; do sleep 3; shot "06_motion_$i"; done
           if [ -n "${SWIPE_DX:-}" ]; then
-            $A shell input swipe 1075 440 $((1075 + SWIPE_DX)) 440 300
+            $A shell input swipe 1075 440 $((1075 + SWIPE_DX)) 440 ${SWIPE_MS:-300}
             sleep 1; shot 07_swipe_fast
             sleep 4; shot 08_swipe_settled
             dump swipe
