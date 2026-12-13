@@ -113,6 +113,7 @@ jobs:
           curl -sfL -o /tmp/app.apk "$APK_URL"
           unzip -l /tmp/app.apk | grep -E 'lib/|classes.dex' || true
           $A install -r -g /tmp/app.apk
+          $A shell cmd appops set "$PKG" MANAGE_EXTERNAL_STORAGE allow || true
           if [ "$OVERLAY" = "true" ]; then
             $A shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow
             $A shell appops get "$PKG" SYSTEM_ALERT_WINDOW
@@ -133,11 +134,27 @@ jobs:
           sleep 2
           { $A shell wm size; $A shell wm density; $A shell getprop ro.sf.lcd_density; } > out/screen.txt 2>&1 || true
           $A shell am start -W -n "$ACT"
-          sleep 6
+          sleep 8
           shot 01_early
           dump home
+          # Bypass Android 14 compat dialog + all-files-access page (original MC 1.1.5):
+          dump bypass0
+          read X Y <<<"$(cx 'OK')"
+          if [ -n "${X:-}" ]; then echo "tap OK=$X,$Y"; $A shell input tap "$X" "$Y"; sleep 3; fi
+          shot 02_after_ok
+          dump after_ok
+          read X Y <<<"$(cx 'Allow access to manage all files')"
+          if [ -n "${X:-}" ]; then echo "tap allfiles=$X,$Y"; $A shell input tap "$X" "$Y"; sleep 3; fi
+          shot 03_after_toggle
+          dump after_toggle
+          $A shell input keyevent 4 || true
+          sleep 2
+          $A shell am start -W -n "$ACT" || true
           sleep 8
-          shot 02_late
+          shot 04_menu_early
+          dump menu
+          sleep 8
+          shot 05_menu_late
           if [ -n "$TAP_TEXT" ]; then
             dump before_tap
             read X Y <<<"$(cx "$TAP_TEXT")"
