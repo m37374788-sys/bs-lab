@@ -30,6 +30,10 @@ on:
         description: "Optional: open a URL with ACTION_VIEW after launch"
         required: false
         default: ""
+      swipe_dx:
+        description: "Optional: horizontal swipe delta (px) on the skin doll after menu shots"
+        required: false
+        default: ""
 jobs:
   phone:
     runs-on: ubuntu-24.04-arm
@@ -42,6 +46,7 @@ jobs:
       WAIT: ${{ inputs.wait_after_tap }}
       OVERLAY: ${{ inputs.overlay }}
       DEEP_LINK: ${{ inputs.deep_link }}
+      SWIPE_DX: ${{ inputs.swipe_dx }}
     steps:
       - name: deps
         run: |
@@ -164,6 +169,12 @@ jobs:
           sleep 8
           shot 05_menu_late
           for i in 1 2 3 4 5 6; do sleep 3; shot "06_motion_$i"; done
+          if [ -n "${SWIPE_DX:-}" ]; then
+            $A shell input swipe 1075 440 $((1075 + SWIPE_DX)) 440 300
+            sleep 1; shot 07_swipe_fast
+            sleep 4; shot 08_swipe_settled
+            dump swipe
+          fi
           if [ -n "$TAP_TEXT" ]; then
             dump before_tap
             read X Y <<<"$(cx "$TAP_TEXT")"
