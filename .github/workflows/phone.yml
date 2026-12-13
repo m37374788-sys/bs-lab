@@ -151,6 +151,10 @@ jobs:
           sleep 2
           $A shell am start -W -n "$ACT" || true
           sleep 8
+          read X Y <<<"$(cx 'GOT IT')"
+          if [ -n "${X:-}" ]; then echo "tap GOTIT=$X,$Y"; $A shell input tap "$X" "$Y"; sleep 2; fi
+          read X Y <<<"$(cx 'OK')"
+          if [ -n "${X:-}" ]; then echo "tap OK2=$X,$Y"; $A shell input tap "$X" "$Y"; sleep 3; fi
           shot 04_menu_early
           dump menu
           sleep 8
