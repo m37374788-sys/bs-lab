@@ -2,346 +2,163 @@ name: phone
 on:
   workflow_dispatch:
     inputs:
-      slot:
-        description: "tunnel slot 1 or 2 (1 -> public 42118, 2 -> public 56164)"
-        default: "1"
-      minutes:
-        description: "session length in minutes"
-        default: "60"
-      game:
-        description: "1 = install and start the game (mod apk + splits)"
-        default: "1"
-      base_url:
-        description: "mod apk url"
-        default: "https://dl.weak-elm.boxd.sh/mod.apk"
-      bitrate:
-        description: "initial video bitrate (bps)"
-        default: "4000000"
-      audio:
-        description: "1 = stream audio"
-        default: "1"
-      abi:
-        description: "app abi to install"
-        default: "armeabi-v7a"
-      memfd:
-        description: "1 = androidboot.use_memfd"
-        default: "1"
-      image:
-        description: "redroid image tag"
-        default: "redroid/redroid:14.0.0-latest"
-      client:
-        description: "1 = install and screenshot the control app"
-        default: "0"
-      profile:
-        description: "spoof profile: xiaomi or pixel8"
-        default: "xiaomi"
-      dbg:
-        description: "ro.debuggable value to write when spoofing"
-        default: "1"
-      spoof:
-        description: "1 = present a xiaomi fingerprint instead of redroid"
-        default: "0"
-      h264:
-        description: "H.264 statt JPEG (1 = streaming, 0 = JPEG-Frames)"
-        default: "1"
-      fps:
-        description: "Bildrate 30 oder 60"
-        default: "30"
-      jq:
-        description: "JPEG quality / h264 detail 30..95"
-        default: "62"
-      probe:
-        description: "1 = attach debuggerd and collect native backtraces"
-        default: "1"
-      resign:
-        description: "1 = re-sign the stock splits with the mod key"
-        default: "1"
+      apk_url:
+        description: "Public URL of the APK"
+        required: true
+        default: "https://github.com/m37374788-sys/bs-lab/releases/download/ft-kit/FloatTube.apk"
+      package:
+        description: "Android package name"
+        required: true
+        default: "com.boxd.floatube"
+      activity:
+        description: "Activity to launch (pkg/.Activity)"
+        required: true
+        default: "com.boxd.floatube/.MainActivity"
+      tap_text:
+        description: "Optional: tap the element containing this text or content-desc"
+        required: false
+        default: ""
+      wait_after_tap:
+        description: "Seconds to wait after the tap"
+        required: false
+        default: "15"
+      overlay:
+        description: "Grant SYSTEM_ALERT_WINDOW (true/false)"
+        required: false
+        default: "false"
+      deep_link:
+        description: "Optional: open a URL with ACTION_VIEW after launch"
+        required: false
+        default: ""
 jobs:
   phone:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 360
+    timeout-minutes: 25
+    env:
+      APK_URL: ${{ inputs.apk_url }}
+      PKG: ${{ inputs.package }}
+      ACT: ${{ inputs.activity }}
+      TAP_TEXT: ${{ inputs.tap_text }}
+      WAIT: ${{ inputs.wait_after_tap }}
+      OVERLAY: ${{ inputs.overlay }}
+      DEEP_LINK: ${{ inputs.deep_link }}
     steps:
-      - uses: actions/checkout@v4
       - name: deps
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq android-tools-adb curl xz-utils zipalign apksigner openssh-client || \
-            sudo apt-get install -y -qq android-tools-adb curl xz-utils openssh-client
-      - name: binder
-        run: |
+          sudo apt-get install -y -qq android-tools-adb unzip python3 >/dev/null
           sudo modprobe binder_linux
           sudo mkdir -p /dev/binderfs
           sudo mount -t binder binder /dev/binderfs
-          mount | grep -q binderfs || { echo "::error::binderfs not mounted"; exit 1; }
-          ls -l /dev/binderfs | head -3
-      - name: props
-        run: |
-          docker pull ${{ inputs.image }} >/dev/null
-          docker create --name bp ${{ inputs.image }} true >/dev/null
-          docker cp bp:/system/build.prop /tmp/build.prop
-          docker rm bp >/dev/null
-          if [ "${{ inputs.spoof }}" = "1" ]; then
-            python3 "$GITHUB_WORKSPACE/remote/spoof.py" "${{ inputs.profile }}" --debuggable ${{ inputs.dbg }} /tmp/build.prop
-          fi
-          grep -a "fingerprint" /tmp/build.prop || true
-      - name: host caps
-        run: |
-          { echo "HOST KVM"; ls -l /dev/kvm; grep -c -E "vmx|svm" /proc/cpuinfo; nproc; free -m | head -2; } 2>&1 || true
+          ls -l /dev/binderfs | head -2
       - name: redroid
         run: |
-          # redroid runs as a container: /dev/kvm is not required here
-          docker pull ${{ inputs.image }} >/dev/null
+          docker pull redroid/redroid:14.0.0-latest >/dev/null
           boot() {
-            docker rm -f redroid >/dev/null 2>&1 || true
-            docker run -d --name redroid --privileged \
-              -v /dev/binderfs:/dev/binderfs \
-              -v /tmp/build.prop:/system/build.prop \
-              -p 127.0.0.1:5555:5555 --memory 6g \
-              ${{ inputs.image }} \
+            docker rm -f redroid >/dev/null 2>&1
+            sudo umount /dev/binderfs 2>/dev/null
+            sudo mount -t binder binder /dev/binderfs
+            docker run -d --name redroid --privileged -v /dev/binderfs:/dev/binderfs \
+              -p 127.0.0.1:5555:5555 --memory 6g redroid/redroid:14.0.0-latest \
               androidboot.redroid_gpu_mode=guest \
-              androidboot.redroid_width=1280 androidboot.redroid_height=720 \
-              androidboot.redroid_fps=${{ inputs.fps }} \
-              androidboot.redroid_dpi=240 androidboot.use_memfd=${{ inputs.memfd }} \
-              androidboot.verifiedbootstate=green androidboot.flash.locked=1 \
-              androidboot.vbmeta.device_state=locked androidboot.veritymode=enforcing \
-              >/tmp/run.out 2>/tmp/run.err || { echo "docker run: $(head -3 /tmp/run.err)"; return 1; }
-            # poll as fast as the container answers instead of on a timer
-            local deadline=$((SECONDS + 90))
-            until [ $SECONDS -ge $deadline ]; do
+              androidboot.redroid_width=720 androidboot.redroid_height=1280 \
+              androidboot.redroid_dpi=240 androidboot.use_memfd=true >/tmp/run.out 2>/tmp/run.err || { echo "run failed: $(tail -2 /tmp/run.err)"; return 1; }
+            local d=$((SECONDS + 150))
+            until [ $SECONDS -ge $d ]; do
+              sleep 3
+              docker inspect -f '{{.State.Running}}' redroid 2>/dev/null | grep -q true || { echo "-- died"; docker logs redroid 2>&1 | tail -10; return 1; }
               [ "$(timeout 10 docker exec redroid getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && return 0
-              docker inspect -f '{{.State.Running}}' redroid 2>/dev/null | grep -q true || return 1
             done
             return 1
           }
-          # the container occasionally dies during boot (exit 129): start over
-          for attempt in $(seq 1 8); do
-            if boot; then echo "booted on attempt $attempt"; exit 0; fi
-            echo "boot attempt $attempt failed: $(docker inspect -f '{{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} err={{.State.Error}}' redroid 2>&1)"
-            docker logs redroid 2>&1 | tail -12
-            # a half-downloaded image also dies instantly and silently
-            if [ $((attempt % 2)) = 0 ]; then
-              docker pull ${{ inputs.image }} >/dev/null 2>&1 || true
-              docker image prune -f >/dev/null 2>&1 || true
-            fi
+          for a in 1 2 3 4 5 6; do
+            echo "== attempt $a"
+            boot && { echo "booted $a"; exit 0; }
+            docker rm -f redroid >/dev/null 2>&1
+            if [ $((a % 2)) = 0 ]; then docker pull redroid/redroid:14.0.0-latest >/dev/null 2>&1 || true; docker image prune -f >/dev/null 2>&1; fi
+            sleep 6
           done
-          exit 1
-      - name: connect and prep
+          echo "no boot"; exit 1
+      - name: helper
+        run: |
+          cat > /tmp/cx.py <<'PY'
+          import re,sys
+          try:
+              x = open('/tmp/ui.xml', encoding='utf-8', errors='ignore').read()
+          except Exception:
+              raise SystemExit(1)
+          p = sys.argv[1]
+          for m in re.finditer(r'<node[^>]*>', x):
+              t = m.group(0)
+              if p in t:
+                  b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', t)
+                  if b:
+                      a = list(map(int, b.groups()))
+                      print((a[0] + a[2]) // 2, (a[1] + a[3]) // 2)
+                      break
+          PY
+          head -2 /tmp/cx.py
+      - name: install
         run: |
           set -e
-          # adb has no timeouts of its own: a connect to a half-open socket parks the
-          # server and every later call queues behind it, so bound every call
-          wait_dev() {
-            local deadline=$((SECONDS + 150)) st
-            until [ $SECONDS -ge $deadline ]; do
-              # wait-for-device blocks until the device is usable; when adbd is down it
-              # returns at once, so the loop spins as fast as the state changes
-              timeout 12 adb -s 127.0.0.1:5555 wait-for-device >/dev/null 2>&1 || true
-              st="$(timeout 8 adb -s 127.0.0.1:5555 get-state 2>/dev/null | tr -d '\r')"
-              if [ "$st" = "device" ] && timeout 8 adb -s 127.0.0.1:5555 shell true >/dev/null 2>&1; then
-                echo "device ok after $((SECONDS - t0))s"; return 0
-              fi
-              # a dead adbd leaves the device parked as offline: a fresh server forgets it
-              timeout 5 adb kill-server >/dev/null 2>&1 || true
-              timeout 8 adb connect 127.0.0.1:5555 >/dev/null 2>&1 || true
-            done
-            echo "::error::device never came back"; return 1
-          }
-          # root work goes through the container instead of 'adb root': that restarts
-          # adbd too, and every restart drops the connection for a while
-          dx() { timeout 30 docker exec redroid sh -c "$1"; }
-          t0=$SECONDS
+          A="timeout 120 adb -s 127.0.0.1:5555"
           timeout 30 adb connect 127.0.0.1:5555 || true
-          wait_dev
-          A="timeout 400 adb -s 127.0.0.1:5555"
-          # /data/local/tmp is 0771: a normal app cannot write there, and libbsmod
-          # logs its fault records next to itself
-          dx 'chmod 777 /data/local/tmp; mkdir -p /data/local/tmp/pfx; chmod 777 /data/local/tmp/pfx' || true
-          # the builder's adb session comes in through the tunnel: authorise its key
-          # and bounce adbd once so it re-reads adb_keys
-          if [ -n "${{ secrets.ADB_PUB }}" ]; then
-            dx "mkdir -p /data/misc/adb; touch /data/misc/adb/adb_keys; grep -qF '${{ secrets.ADB_PUB }}' /data/misc/adb/adb_keys || printf '%s\\n' '${{ secrets.ADB_PUB }}' >> /data/misc/adb/adb_keys; chmod 640 /data/misc/adb/adb_keys" || true
-            dx 'setprop service.adb.tcp.port 5555; setprop ctl.restart adbd' || true
-            wait_dev
-          fi
+          $A wait-for-device
           $A shell 'svc power stayon true'
           $A shell 'settings put system screen_off_timeout 2147483647'
           $A shell 'settings put global window_animation_scale 0'
           $A shell 'settings put global transition_animation_scale 0'
           $A shell 'settings put global animator_duration_scale 0'
-          $A shell 'locksettings set-disabled true' || true
-          # the bluetooth service crash-loops on redroid and its crash_dump races ours
-          $A shell 'pm disable-user --user 0 com.android.bluetooth' || true
-          $A shell 'cmd bluetooth_manager disable' || true
-          $A shell 'kill -9 $(pidof com.android.bluetooth) 2>/dev/null' || true
-          $A shell 'input keyevent 82' || true
-          echo "root-ok"
-      - name: client install
-        if: inputs.client == '1'
-        run: |
-          A="timeout 300 adb -s 127.0.0.1:5555"
-          curl -sfLO https://dl.weak-elm.boxd.sh/bsremote-arm64-v8a.apk || true
-          $A install -r -g bsremote-arm64-v8a.apk 2>&1 | tail -2 || true
-      - name: game
-        if: inputs.game == '1'
-        run: |
-          set -e
-          mkdir -p apk && cd apk
-          stock="https://github.com/m37374788-sys/bs-lab/releases/download/v70888"
-          curl -sfL --retry 3 -o mod.apk "${{ inputs.base_url }}"
-          if [ "${{ inputs.abi }}" = "arm64-v8a" ]; then SPLIT=config.arm64_v8a-70888.apk; else SPLIT=config.armeabi_v7a-70888.apk; fi
-          for f in $SPLIT config.xhdpi-70888.apk config.en-70888.apk; do
-            curl -sfL --retry 3 -O "$stock/$f"
-            if [ "${{ inputs.resign }}" = "1" ] && [ -x "$(command -v zipalign)" ]; then
-              zipalign -f -p 4 "$f" "$f.al"
-              apksigner sign --ks ../keys/mod.jks --ks-pass pass:modpass --key-pass pass:modpass \
-                --ks-key-alias mod --out "$f" "$f.al"
-            fi
-          done
-          A="timeout 600 adb -s 127.0.0.1:5555"
-          $A install-multiple --abi ${{ inputs.abi }} -r -g mod.apk config.*.apk 2>&1 | tail -2
-          if [ "${{ inputs.game }}" = "1" ]; then
-            OUT="$GITHUB_WORKSPACE/out"; mkdir -p "$OUT"
-            if [ "${{ inputs.probe }}" = "1" ]; then
-              $A push "$GITHUB_WORKSPACE/remote/probe.sh" /data/local/tmp/probe.sh || true
-              $A shell 'chmod 755 /data/local/tmp/probe.sh' || true
-            fi
-            # redroid boots permissive; packers commonly treat that (and the
-            # disabled seccomp filter) as an emulator tell
-            $A shell 'setenforce 1 2>/dev/null; getenforce' > "$OUT/selinux.txt" 2>&1 || true
-            $A shell 'am start -n com.supercell.brawlstars/com.supercell.brawlstars.GameApp' || true
-            if [ "${{ inputs.probe }}" = "1" ]; then
-              $A shell 'nohup sh /data/local/tmp/probe.sh > /data/local/tmp/bt.txt 2>&1 &' || true
-            fi
-            wait_pid() {
-              local e=$((SECONDS + ${2:-90}))
-              until [ $SECONDS -ge $e ]; do
-                [ -n "$(timeout 5 adb -s 127.0.0.1:5555 shell pidof -s "$1" 2>/dev/null | tr -d '\r')" ] && return 0
-              done
-              return 1
-            }
-            wait_focus() {
-              local e=$((SECONDS + ${1:-90}))
-              until [ $SECONDS -ge $e ]; do
-                timeout 8 adb -s 127.0.0.1:5555 shell dumpsys window 2>/dev/null | grep -q "mCurrentFocus.*$2" && return 0
-              done
-              return 1
-            }
-            wait_pid com.supercell.brawlstars 120
-            $A exec-out screencap -p > "$OUT/warm1.png" || true
-            wait_focus brawlstars 90
-            $A exec-out screencap -p > "$OUT/warm2.png" || true
-            $A exec-out screencap -p > "$OUT/warm3.png" || true
-            $A shell 'dumpsys window | grep -E "mCurrentFocus|mFocusedApp"' > "$OUT/focus.txt" 2>&1 || true
-            $A shell 'dumpsys dropbox --print data_app_anr' > "$OUT/anr_warm.txt" 2>&1 || true
-            $A shell 'ps -A -o PID,PPID,%CPU,RSS,NAME | grep -i brawl' > "$OUT/game_ps.txt" 2>&1 || true
-            $A shell 'am force-stop com.supercell.brawlstars; setenforce 0' || true
+          $A shell input keyevent 82 || true
+          curl -sfL -o /tmp/app.apk "$APK_URL"
+          unzip -l /tmp/app.apk | grep -E 'lib/|classes.dex' || true
+          $A install -r -g /tmp/app.apk
+          if [ "$OVERLAY" = "true" ]; then
+            $A shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow
+            $A shell appops get "$PKG" SYSTEM_ALERT_WINDOW
           fi
-      - name: agent
-        run: |
-          set -e
-          A="timeout 400 adb -s 127.0.0.1:5555"
-          # Promon kills the app if adbd stays root: drop it before anything starts
-          $A unroot || true
-          # unroot restarts adbd: wait for a live device, then for the shell to stop
-          # being root. an empty reply during the restart must not count as "not root"
-          dl=$((SECONDS + 90))
-          until [ $SECONDS -ge $dl ]; do
-            timeout 12 adb -s 127.0.0.1:5555 wait-for-device >/dev/null 2>&1 || true
-            IDV="$(timeout 10 adb -s 127.0.0.1:5555 shell id 2>/dev/null | tr -d '\r')"
-            case "$IDV" in *uid=0*|"") timeout 5 adb kill-server >/dev/null 2>&1 || true; timeout 8 adb connect 127.0.0.1:5555 >/dev/null 2>&1 || true;; *) break;; esac
-          done
-          if [ "${{ inputs.game }}" = "1" ]; then COMP=com.supercell.brawlstars/com.supercell.brawlstars.GameApp
-          elif [ "${{ inputs.client }}" = "1" ]; then COMP=com.remote.control/.MainActivity
-          else COMP=com.android.launcher3/.uioverrides.QuickstepLauncher; fi
-          $A push remote/agent/agent.jar /data/local/tmp/bsagent.jar >/dev/null
-          $A shell 'chmod 644 /data/local/tmp/bsagent.jar'
-          $A shell 'nohup env CLASSPATH=/data/local/tmp/bsagent.jar app_process / com.bsmod.remote.Agent bsagent ${{ inputs.bitrate }} ${{ inputs.audio }} '"$COMP"' ${{ inputs.h264 == '1' && '0' || '1' }} ${{ inputs.jq }} ${{ inputs.fps }} >/data/local/tmp/agent.log 2>&1 &'
-          $A shell 'ps -A | grep -c app_process; cat /data/local/tmp/agent.log'
-          $A forward tcp:5000 localabstract:bsagent
-      - name: tunnel
-        run: |
-          set -e
-          PORT=${{ inputs.slot }}
-          if [ "$PORT" = "2" ]; then VM=16001; PUB=56164; ADB=16003; else VM=16000; PUB=42118; ADB=16002; fi
-          mkdir -p ~/.ssh
-          printf '%s\n' "${{ secrets.SSH_KEY }}" > ~/.ssh/id_tun
-          chmod 600 ~/.ssh/id_tun
-          for i in $(seq 1 30); do
-            if ssh -i ~/.ssh/id_tun -p 56115 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-                -o ExitOnForwardFailure=yes -o ServerAliveInterval=20 -o ServerAliveCountMax=3 \
-                -N -R 0.0.0.0:$VM:127.0.0.1:5000 -R 0.0.0.0:$ADB:127.0.0.1:5555 tunnel@weak-elm.boxd.sh; then
-              echo "tunnel closed"; break
-            fi
-            echo "tunnel retry $i"; timeout 3 tail -f /dev/null || true
-          done &
-          timeout 12 tail -f /dev/null || true
-          echo "### Телефон готов" >> $GITHUB_STEP_SUMMARY
-          echo "Подключение: **weak-elm.boxd.sh:$PUB** слот $PORT" >> $GITHUB_STEP_SUMMARY
-      - name: client shots
-        if: inputs.client == '1'
-        run: |
-          A="timeout 300 adb -s 127.0.0.1:5555"
-          OUT="$GITHUB_WORKSPACE/out"; mkdir -p "$OUT"
-          # tail -f /dev/null is a settle delay without spawning sleep; the real waits
-          # below block on the device state instead of on a clock
-          settle() { timeout "$1" tail -f /dev/null || true; }
-          for i in $(seq 1 30); do
-            timeout 8 $A shell dumpsys window 2>/dev/null | grep -q "mCurrentFocus.*remote.control" && break
-          done
-          $A exec-out screencap -p > "$OUT/app1.png" || true
-          $A shell 'input swipe 540 1500 540 400 300' || true
-          settle 1
-          $A exec-out screencap -p > "$OUT/app2.png" || true
-          $A shell 'input keyevent KEYCODE_HOME' || true
-          until [ $SECONDS -ge 20 ]; do
-            timeout 8 $A shell dumpsys window 2>/dev/null | grep -q "mCurrentFocus.*launcher" && break
-          done
-          $A exec-out screencap -p > "$OUT/app3.png" || true
-          $A shell 'am start -n com.remote.control/.MainActivity' || true
-          $A shell 'dumpsys window | grep -E "mCurrentFocus"' > "$OUT/appfocus.txt" 2>&1 || true
-          $A logcat -d -v brief -s AndroidRuntime:E BSagent:V > "$OUT/applog.txt" 2>&1 || true
-      - name: start game and keep alive
-        run: |
-          A="timeout 400 adb -s 127.0.0.1:5555"
-          if [ "${{ inputs.game }}" = "1" ]; then COMP=com.supercell.brawlstars/com.supercell.brawlstars.GameApp; else COMP=com.android.launcher3/.uioverrides.QuickstepLauncher; fi
-          END=$(( $(date +%s) + ${{ inputs.minutes }} * 60 ))
-          while [ "$(date +%s)" -lt "$END" ]; do
-            timeout 30 tail -f /dev/null || true
-            if ! $A shell 'pidof app_process' >/dev/null 2>&1; then
-              echo "agent died, restarting"
-              $A shell 'nohup env CLASSPATH=/data/local/tmp/bsagent.jar app_process / com.bsmod.remote.Agent bsagent ${{ inputs.bitrate }} ${{ inputs.audio }} '"$COMP"' ${{ inputs.h264 == '1' && '0' || '1' }} ${{ inputs.jq }} ${{ inputs.fps }} >>/data/local/tmp/agent.log 2>&1 &' || true
-              $A forward tcp:5000 localabstract:bsagent || true
-            fi
-          done
-      - name: collect
+          $A shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
+          $A shell dumpsys package "$PKG" | grep -E 'versionName|primaryCpuAbi' || true
+      - name: run
         if: always()
         run: |
-          A="timeout 60 adb -s 127.0.0.1:5555"
+          A="timeout 120 adb -s 127.0.0.1:5555"
           mkdir -p out
-          $A shell 'cat /data/local/tmp/agent.log' > out/agent.log 2>&1 || true
-          $A shell 'cat /data/local/tmp/bt.txt' > out/bt.txt 2>&1 || true
+          shot() { $A exec-out screencap -p > "out/$1.png" 2>/dev/null || true; echo "shot $1 $(stat -c%s "out/$1.png" 2>/dev/null)"; }
+          dump() { timeout 60 $A exec-out uiautomator dump /dev/tty 2>/dev/null > /tmp/ui.xml || true; cp /tmp/ui.xml "out/ui_$1.xml" 2>/dev/null || true; }
+          cx() { python3 /tmp/cx.py "$1"; }
+          $A logcat -c || true
+          $A shell am start -W -n "$ACT"
+          sleep 10
+          shot 01_home
+          dump home
+          if [ -n "$TAP_TEXT" ]; then
+            dump before_tap
+            read X Y <<<"$(cx "$TAP_TEXT")"
+            echo "tap=$X,$Y"
+            if [ -n "${X:-}" ]; then $A shell input tap "$X" "$Y"; fi
+            sleep "${WAIT:-15}"
+            shot 02_after_tap
+            dump after_tap
+          fi
+          if [ -n "$DEEP_LINK" ]; then
+            $A shell am start -W -a android.intent.action.VIEW -d "$DEEP_LINK" "$PKG" || true
+            sleep 15
+            shot 03_deep_link
+            dump deep_link
+          fi
+          $A shell input keyevent KEYCODE_HOME
+          sleep 15
+          shot 04_background
+          $A shell "pidof $PKG" > out/pid.txt 2>&1 || true
+          $A shell 'dumpsys window | grep -E "mCurrentFocus|mFocusedApp"' > out/focus.txt 2>&1 || true
+          $A shell "dumpsys activity services $PKG" > out/services.txt 2>&1 || true
+          $A shell "dumpsys meminfo $PKG" > out/meminfo.txt 2>&1 || true
+          $A shell "dumpsys notification --noredact | grep -B2 -A6 $PKG" > out/notif.txt 2>&1 || true
+          $A shell 'dumpsys audio | grep -iE "player|focus" | head -20' > out/audio.txt 2>&1 || true
           $A logcat -d -v threadtime > out/logcat.txt 2>&1 || true
-          $A shell 'dumpsys dropbox --print data_app_anr' > out/anr.txt 2>&1 || true
-          $A shell 'ps -A -o PID,%CPU,RSS,NAME | grep -iE brawl' > out/ps2.txt 2>&1 || true
-          $A root >/dev/null 2>&1 || true
-          dl=$((SECONDS + 40))
-          until [ $SECONDS -ge $dl ]; do
-            timeout 12 adb -s 127.0.0.1:5555 wait-for-device >/dev/null 2>&1 || true
-            case "$(timeout 10 adb -s 127.0.0.1:5555 shell id 2>/dev/null | tr -d '\r')" in *uid=0*) break;; esac
-            timeout 5 adb kill-server >/dev/null 2>&1 || true
-            timeout 8 adb connect 127.0.0.1:5555 >/dev/null 2>&1 || true
-          done
-          # libbsmod's own records and maps: 0600 as the app uid, so root reads them
-          $A shell 'ls -l /data/local/tmp/pfx' > out/pfx.txt 2>&1 || true
-          $A shell 'cat /data/local/tmp/pfx/maps.txt' >> out/pfx.txt 2>&1 || true
-          $A shell 'cat /data/local/tmp/pfx/bs.log' > out/bs.log 2>&1 || true
-          $A shell 'cat /data/tombstones/tombstone_* 2>/dev/null' > out/tombstones.txt 2>&1 || true
-          $A shell 'getprop' > out/props.txt 2>&1 || true
-          $A shell 'getconf PAGESIZE; uname -a' > out/host.txt 2>&1 || true
-          nproc >> out/host.txt 2>&1 || true
-          free -m | head -2 >> out/host.txt 2>&1 || true
-          ls -l /dev/kvm >> out/host.txt 2>&1 || true
-          $A exec-out screencap -p > out/final.png 2>/dev/null || true
+          $A shell 'dumpsys dropbox --print data_app_crash' > out/crash.txt 2>&1 || true
+          $A shell 'cat /proc/meminfo | head -3' > out/sysmem.txt 2>&1 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
