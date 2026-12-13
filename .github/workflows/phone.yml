@@ -133,28 +133,32 @@ jobs:
           $A shell 'settings put system user_rotation 1'
           sleep 2
           { $A shell wm size; $A shell wm density; $A shell getprop ro.sf.lcd_density; } > out/screen.txt 2>&1 || true
+          tapfind() {
+            for a in 1 2 3; do
+              dump "find_$2_$a"
+              read X Y <<<"$(cx "$1")"
+              if [ -n "${X:-}" ]; then echo "tap $2=$X,$Y"; $A shell input tap "$X" "$Y"; sleep 3; return 0; fi
+              sleep 2
+            done
+            echo "notfound $2"
+          }
           $A shell am start -W -n "$ACT"
-          sleep 8
+          sleep 12
           shot 01_early
           dump home
           # Bypass Android 14 compat dialog + all-files-access page (original MC 1.1.5):
-          dump bypass0
-          read X Y <<<"$(cx 'OK')"
-          if [ -n "${X:-}" ]; then echo "tap OK=$X,$Y"; $A shell input tap "$X" "$Y"; sleep 3; fi
+          tapfind 'OK' ok1
           shot 02_after_ok
           dump after_ok
-          read X Y <<<"$(cx 'Allow access to manage all files')"
-          if [ -n "${X:-}" ]; then echo "tap allfiles=$X,$Y"; $A shell input tap "$X" "$Y"; sleep 3; fi
+          tapfind 'Allow access to manage all files' allfiles
           shot 03_after_toggle
           dump after_toggle
           $A shell input keyevent 4 || true
           sleep 2
           $A shell am start -W -n "$ACT" || true
           sleep 8
-          read X Y <<<"$(cx 'GOT IT')"
-          if [ -n "${X:-}" ]; then echo "tap GOTIT=$X,$Y"; $A shell input tap "$X" "$Y"; sleep 2; fi
-          read X Y <<<"$(cx 'OK')"
-          if [ -n "${X:-}" ]; then echo "tap OK2=$X,$Y"; $A shell input tap "$X" "$Y"; sleep 3; fi
+          tapfind 'GOT IT' gotit
+          tapfind 'OK' ok2
           shot 04_menu_early
           dump menu
           sleep 8
