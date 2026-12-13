@@ -163,6 +163,7 @@ jobs:
           dump menu
           sleep 8
           shot 05_menu_late
+          for i in 1 2 3 4 5 6; do sleep 3; shot "06_motion_$i"; done
           if [ -n "$TAP_TEXT" ]; then
             dump before_tap
             read X Y <<<"$(cx "$TAP_TEXT")"
