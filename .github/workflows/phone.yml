@@ -128,10 +128,16 @@ jobs:
           dump() { timeout 60 $A exec-out uiautomator dump /dev/tty 2>/dev/null > /tmp/ui.xml || true; cp /tmp/ui.xml "out/ui_$1.xml" 2>/dev/null || true; }
           cx() { python3 /tmp/cx.py "$1"; }
           $A logcat -c || true
+          $A shell 'settings put system accelerometer_rotation 0'
+          $A shell 'settings put system user_rotation 1'
+          sleep 2
+          { $A shell wm size; $A shell wm density; $A shell getprop ro.sf.lcd_density; } > out/screen.txt 2>&1 || true
           $A shell am start -W -n "$ACT"
-          sleep 10
-          shot 01_home
+          sleep 6
+          shot 01_early
           dump home
+          sleep 8
+          shot 02_late
           if [ -n "$TAP_TEXT" ]; then
             dump before_tap
             read X Y <<<"$(cx "$TAP_TEXT")"
