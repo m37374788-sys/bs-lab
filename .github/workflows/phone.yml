@@ -38,6 +38,10 @@ on:
         description: "Swipe duration in ms"
         required: false
         default: "300"
+      tap_seq:
+        description: "Semicolon list of x,y taps after menu shots, e.g. 640,467;200,150"
+        required: false
+        default: ""
 jobs:
   phone:
     runs-on: ubuntu-24.04-arm
@@ -52,6 +56,7 @@ jobs:
       DEEP_LINK: ${{ inputs.deep_link }}
       SWIPE_DX: ${{ inputs.swipe_dx }}
       SWIPE_MS: ${{ inputs.swipe_ms }}
+      TAP_SEQ: ${{ inputs.tap_seq }}
     steps:
       - name: deps
         run: |
