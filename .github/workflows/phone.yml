@@ -183,9 +183,19 @@ jobs:
             ti=0
             OLDIFS=$IFS; IFS=';'; set -- $TAP_SEQ; IFS=$OLDIFS
             for pair in "$@"; do
-              ti=$((ti+1)); TX=${pair%%,*}; TY=${pair##*,}
-              echo "tap_seq $ti = $TX,$TY"
-              $A shell input tap $TX $TY; sleep 3; shot "09_tap_$ti"; dump "tap_$ti"
+              ti=$((ti+1))
+              case "$pair" in
+                s:*)
+                  rest=${pair#s:}; X1=${rest%%,*}; rest=${rest#*,}; Y1=${rest%%,*}; rest=${rest#*,}; X2=${rest%%,*}; rest=${rest#*,}; Y2=${rest%%,*}; MS=${rest##*,}
+                  echo "swipe_seq $ti = $X1,$Y1 -> $X2,$Y2 ${MS}ms"
+                  $A shell input swipe $X1 $Y1 $X2 $Y2 $MS; sleep 3; shot "09_tap_$ti"; dump "tap_$ti"
+                  ;;
+                *)
+                  TX=${pair%%,*}; TY=${pair##*,}
+                  echo "tap_seq $ti = $TX,$TY"
+                  $A shell input tap $TX $TY; sleep 3; shot "09_tap_$ti"; dump "tap_$ti"
+                  ;;
+              esac
             done
           fi
           if [ -n "${SWIPE_DX:-}" ]; then
