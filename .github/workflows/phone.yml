@@ -179,6 +179,15 @@ jobs:
           sleep 8
           shot 05_menu_late
           for i in 1 2 3 4 5 6; do sleep 3; shot "06_motion_$i"; done
+          if [ -n "${TAP_SEQ:-}" ]; then
+            ti=0
+            OLDIFS=$IFS; IFS=';'
+            for pair in $TAP_SEQ; do
+              ti=$((ti+1)); TX=${pair%%,*}; TY=${pair##*,}
+              $A shell input tap $TX $TY; sleep 3; shot "09_tap_$ti"; dump "tap_$ti"
+            done
+            IFS=$OLDIFS
+          fi
           if [ -n "${SWIPE_DX:-}" ]; then
             $A shell input swipe 1075 440 $((1075 + SWIPE_DX)) 440 ${SWIPE_MS:-300}
             sleep 1; shot 07_swipe_fast
