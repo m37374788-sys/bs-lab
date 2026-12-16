@@ -35,6 +35,11 @@ jobs:
           sudo modprobe binder_linux
           sudo mkdir -p /dev/binderfs
           sudo mount -t binder binder /dev/binderfs
+      - name: docker login
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: printf '%s' "$DOCKERHUB_TOKEN" | docker login docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
       - name: redroid
         run: |
           docker pull redroid/redroid:14.0.0-latest >/dev/null
