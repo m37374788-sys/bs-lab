@@ -139,17 +139,24 @@ jobs:
           $A shell input tap 1096 189; sleep 3
           shot 05_addserver
           dump addserver
-          # tap name field approximate
-          $A shell input tap 640 250; sleep 1
+          $A shell input tap 640 230; sleep 1
           $A shell input text 'NestServer'; sleep 1
           shot 06_name
-          # tab to next maybe? use tap ip field approximate y? capture after
-          $A shell input tap 640 340; sleep 1
+          $A shell input keyevent 4; sleep 1
+          $A shell input tap 640 350; sleep 1
           $A shell input text '140.238.31.98'; sleep 1
           shot 07_ip
-          $A shell input tap 640 430; sleep 1
+          $A shell input keyevent 4; sleep 1
+          $A shell input tap 640 460; sleep 1
+          $A shell input keyevent 123; for i in 1 2 3 4 5; do $A shell input keyevent 67; done; sleep 0.5
           $A shell input text '41532'; sleep 1
           shot 08_port
+          $A shell input keyevent 4; sleep 1
+          shot 09_filled
+          $A shell input tap 868 560; sleep 4
+          shot 10_list
+          $A shell input tap 868 560; sleep 6
+          shot 11_list_wait
           dump addserver_filled
           $A shell 'dumpsys window | grep -E "mCurrentFocus|mFocusedApp"' > out/focus.txt 2>&1 || true
           $A logcat -d -v threadtime > out/logcat.txt 2>&1 || true
