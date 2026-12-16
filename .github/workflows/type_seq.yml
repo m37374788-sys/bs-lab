@@ -1,0 +1,166 @@
+name: type-seq
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: "Public APK URL"
+        required: true
+        default: "https://github.com/m37374788-sys/bs-lab/releases/download/orig115/base.apk"
+      package:
+        description: "Android package"
+        required: true
+        default: "com.mojang.minecraftpe"
+      activity:
+        description: "Activity"
+        required: true
+        default: "com.mojang.minecraftpe.MainActivity"
+      prefix:
+        description: "Screenshot prefix"
+        required: true
+        default: "orig"
+jobs:
+  phone:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    env:
+      APK_URL: ${{ inputs.apk_url }}
+      PKG: ${{ inputs.package }}
+      ACT: ${{ inputs.activity }}
+      PREFIX: ${{ inputs.prefix }}
+    steps:
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq android-tools-adb unzip python3 >/dev/null
+          sudo modprobe binder_linux
+          sudo mkdir -p /dev/binderfs
+          sudo mount -t binder binder /dev/binderfs
+      - name: redroid
+        run: |
+          docker pull redroid/redroid:14.0.0-latest >/dev/null
+          boot() {
+            docker rm -f redroid >/dev/null 2>&1
+            sudo umount /dev/binderfs 2>/dev/null
+            sudo mount -t binder binder /dev/binderfs
+            docker run -d --name redroid --privileged -v /dev/binderfs:/dev/binderfs \
+              -p 127.0.0.1:5555:5555 --memory 6g redroid/redroid:14.0.0-latest \
+              androidboot.redroid_gpu_mode=guest \
+              androidboot.redroid_width=720 androidboot.redroid_height=1280 \
+              androidboot.redroid_dpi=240 androidboot.use_memfd=true >/tmp/run.out 2>/tmp/run.err || { echo "run failed: $(tail -2 /tmp/run.err)"; return 1; }
+            local d=$((SECONDS + 150))
+            until [ $SECONDS -ge $d ]; do
+              sleep 3
+              docker inspect -f '{{.State.Running}}' redroid 2>/dev/null | grep -q true || { echo "-- died"; docker logs redroid 2>&1 | tail -10; return 1; }
+              [ "$(timeout 10 docker exec redroid getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && return 0
+            done
+            return 1
+          }
+          for a in 1 2 3 4 5 6; do
+            echo "== attempt $a"
+            boot && { echo "booted $a"; exit 0; }
+            docker rm -f redroid >/dev/null 2>&1
+            if [ $((a % 2)) = 0 ]; then docker pull redroid/redroid:14.0.0-latest >/dev/null 2>&1 || true; docker image prune -f >/dev/null 2>&1; fi
+            sleep 6
+          done
+          echo "no boot"; exit 1
+      - name: helper
+        run: |
+          cat > /tmp/cx.py <<'PY'
+          import re,sys
+          try:
+              x = open('/tmp/ui.xml', encoding='utf-8', errors='ignore').read()
+          except Exception:
+              raise SystemExit(1)
+          p = sys.argv[1]
+          for m in re.finditer(r'<node[^>]*>', x):
+              t = m.group(0)
+              if p in t:
+                  b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', t)
+                  if b:
+                      a = list(map(int, b.groups()))
+                      print((a[0] + a[2]) // 2, (a[1] + a[3]) // 2)
+                      break
+          PY
+      - name: install
+        run: |
+          set -e
+          A="timeout 120 adb -s 127.0.0.1:5555"
+          timeout 30 adb connect 127.0.0.1:5555 || true
+          $A wait-for-device
+          $A shell 'svc power stayon true'
+          $A shell 'settings put system screen_off_timeout 2147483647'
+          $A shell 'settings put global window_animation_scale 0'
+          $A shell 'settings put global transition_animation_scale 0'
+          $A shell 'settings put global animator_duration_scale 0'
+          $A shell input keyevent 82 || true
+          curl -sfL -o /tmp/app.apk "$APK_URL"
+          $A install -r -g /tmp/app.apk
+          $A shell cmd appops set "$PKG" MANAGE_EXTERNAL_STORAGE allow || true
+          $A shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
+      - name: run
+        if: always()
+        run: |
+          A="timeout 120 adb -s 127.0.0.1:5555"
+          mkdir -p out
+          shot() { $A exec-out screencap -p > "out/$1.png" 2>/dev/null || true; echo "shot $1 $(stat -c%s "out/$1.png" 2>/dev/null)"; }
+          dump() { timeout 60 $A exec-out uiautomator dump /dev/tty 2>/dev/null > /tmp/ui.xml || true; cp /tmp/ui.xml "out/ui_$1.xml" 2>/dev/null || true; }
+          cx() { python3 /tmp/cx.py "$1"; }
+          tapfind() {
+            for a in 1 2 3; do
+              dump "find_$2_$a"
+              read X Y <<<"$(cx "$1")"
+              if [ -n "${X:-}" ]; then echo "tap $2=$X,$Y"; $A shell input tap "$X" "$Y"; sleep 2; return 0; fi
+              sleep 1
+            done
+            echo "notfound $2"
+          }
+          $A logcat -c || true
+          $A shell 'settings put system accelerometer_rotation 0'
+          $A shell 'settings put system user_rotation 1'
+          sleep 2
+          $A shell am start -W -n "$ACT"
+          sleep 10
+          shot 01_early
+          tapfind 'OK' ok1
+          tapfind 'Allow access to manage all files' allfiles
+          $A shell input keyevent 4 || true
+          sleep 2
+          $A shell am start -W -n "$ACT" || true
+          sleep 7
+          tapfind 'GOT IT' gotit
+          tapfind 'OK' ok2
+          sleep 6
+          shot 02_menu
+          # Settings -> Profile
+          $A shell input tap 640 467; sleep 3
+          $A shell input tap 270 466; sleep 3
+          shot 03_profile
+          # Focus name field
+          $A shell input tap 800 160; sleep 2
+          shot 04_focus
+          # Clear existing name (Steve)
+          for i in $(seq 1 12); do $A shell input keyevent 67; done
+          sleep 1
+          shot 05_clear
+          # Type one symbol at a time, screenshot after each
+          i=0
+          for ch in S '§' l x '§' 6 j; do
+            i=$((i+1))
+            if [ "$ch" = "§" ]; then
+              $A shell "input text '§'" 2>&1 | tee "out/type_${i}_err.txt" || true
+            else
+              $A shell input text "$ch" 2>&1 | tee "out/type_${i}_err.txt" || true
+            fi
+            sleep 1.2
+            shot "06_step_${i}"
+            dump "step_${i}"
+            sleep 0.4
+          done
+          shot 07_final
+          $A shell 'dumpsys window | grep -E "mCurrentFocus|mFocusedApp"' > out/focus.txt 2>&1 || true
+          $A logcat -d -v threadtime > out/logcat.txt 2>&1 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: out
+          path: out/
