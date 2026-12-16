@@ -9,11 +9,11 @@ on:
       package:
         description: "Android package"
         required: true
-        default: "com.mojang.minecraftpe"
+        default: "jopa.triggertrash.minecraft"
       activity:
         description: "Activity"
         required: true
-        default: "com.mojang.minecraftpe/.MainActivity"
+        default: "jopa.triggertrash.minecraft/com.mojang.minecraftpe.MainActivity"
       prefix:
         description: "Screenshot prefix"
         required: true
