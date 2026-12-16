@@ -104,7 +104,9 @@ jobs:
       - name: run
         if: always()
         run: |
+          timeout 30 adb connect 127.0.0.1:5555 || true
           A="timeout 120 adb -s 127.0.0.1:5555"
+          $A wait-for-device || true
           mkdir -p out
           shot() { $A exec-out screencap -p > "out/$1.png" 2>/dev/null || true; echo "shot $1 $(stat -c%s "out/$1.png" 2>/dev/null)"; }
           dump() { timeout 60 $A exec-out uiautomator dump /dev/tty 2>/dev/null > /tmp/ui.xml || true; cp /tmp/ui.xml "out/ui_$1.xml" 2>/dev/null || true; }
