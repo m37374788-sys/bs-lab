@@ -97,10 +97,8 @@ jobs:
           $A install -r -g /tmp/app.apk
           $A shell cmd appops set "$PKG" MANAGE_EXTERNAL_STORAGE allow || true
           $A shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
-          curl -sfL -o /tmp/adbkb.apk https://github.com/senzhk/ADBKeyBoard/raw/master/ADBKeyboard.apk
-          $A install -r /tmp/adbkb.apk || true
-          $A shell ime enable com.android.adbkeyboard/.AdbIME || true
-          $A shell ime set com.android.adbkeyboard/.AdbIME || true
+          curl -sfL -o /tmp/cliphelper.apk https://github.com/m37374788-sys/bs-lab/releases/download/helpers/cliphelper.apk
+          $A install -r /tmp/cliphelper.apk || true
       - name: run
         if: always()
         run: |
@@ -144,16 +142,22 @@ jobs:
           # Focus name field
           $A shell input tap 800 160; sleep 2
           shot 04_focus
-          # Clear existing name (Steve) via ADBKeyboard clear broadcast
-          $A shell am broadcast -a ADB_CLEAR_TEXT 2>&1 | tee out/clear_err.txt || true
+          # Clear existing name (Steve) with hardware DEL events
+          for i in $(seq 1 12); do $A shell input keyevent 67; done
           sleep 1
           shot 05_clear
           # Type one symbol at a time, screenshot after each
           i=0
           for ch in S '§' l x '§' 6 j; do
             i=$((i+1))
-            B64=$(printf '%s' "$ch" | base64 -w0)
-            $A shell am broadcast -a ADB_INPUT_B64 --es msg "$B64" 2>&1 | tee "out/type_${i}_err.txt" || true
+            if [ "$ch" = "§" ]; then
+              B64=$(printf '%s' "$ch" | base64 -w0)
+              $A shell am broadcast -n com.baza46.clipset/.ClipReceiver -a com.baza46.clipset.SET --es b64 "$B64" 2>&1 | tee "out/type_${i}_err.txt" || true
+              sleep 0.2
+              $A shell input keycombination 113 50 2>&1 | tee -a "out/type_${i}_err.txt" || true
+            else
+              $A shell input text "$ch" 2>&1 | tee "out/type_${i}_err.txt" || true
+            fi
             sleep 1.0
             shot "06_step_${i}"
             dump "step_${i}"
