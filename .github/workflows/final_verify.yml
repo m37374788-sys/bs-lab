@@ -124,9 +124,7 @@ jobs:
           sleep 7
           $A shell am force-stop "$PKG"; sleep 2
           $A shell 'mkdir -p /data/data/com.baza46.nestcraft/files; stat -c %u:%g /data/data/com.baza46.nestcraft > /data/local/tmp/uid.txt; cat /data/local/tmp/uid.txt' > out/uid.txt 2>&1 || true
-          cat > /tmp/config.json <<'JSON'
-{"player_name":"Steveдд","servers":[{"name":"hypego.org","address":"hypego.org","port":19132}],"fov":70.0,"render_distance":10,"music":1.0,"sound":1.0,"fullscreen":false,"language":23,"ui_profile":1}
-JSON
+          printf '%s' '{"player_name":"Steveдд","servers":[{"name":"hypego.org","address":"hypego.org","port":19132}],"fov":70.0,"render_distance":10,"music":1.0,"sound":1.0,"fullscreen":false,"language":23,"ui_profile":1}' > /tmp/config.json
           $A push /tmp/config.json /data/local/tmp/config.json >/dev/null
           UIDGID=$(cat out/uid.txt | tr -d '\r\n')
           $A shell "cp /data/local/tmp/config.json /data/data/com.baza46.nestcraft/files/config.json && chown $UIDGID /data/data/com.baza46.nestcraft/files/config.json && chmod 660 /data/data/com.baza46.nestcraft/files/config.json && cat /data/data/com.baza46.nestcraft/files/config.json" > out/config_written.txt 2>&1 || true
