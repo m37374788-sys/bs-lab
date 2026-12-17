@@ -125,7 +125,7 @@ jobs:
           sleep 7
           $A shell am force-stop "$PKG"; sleep 2
           $A shell 'mkdir -p /data/data/com.baza46.nestcraft/files; stat -c %u:%g /data/data/com.baza46.nestcraft' > out/uid.txt 2>&1 || true
-          printf '%s' '{"player_name":"HudAndroid6","servers":[{"name":"NestServer","address":"140.238.31.98","port":41532}],"fov":70.0,"render_distance":10,"music":0.0,"sound":0.0,"fullscreen":false,"language":23,"ui_profile":0}' > /tmp/config.json
+          printf '%s' '{"player_name":"HudAndroid7","servers":[{"name":"NestServer","address":"140.238.31.98","port":41532}],"fov":70.0,"render_distance":10,"music":0.0,"sound":0.0,"fullscreen":false,"language":23,"ui_profile":0}' > /tmp/config.json
           $A push /tmp/config.json /data/local/tmp/config.json >/dev/null
           UIDGID=$(cat out/uid.txt | tr -d '\r\n')
           $A shell "cp /data/local/tmp/config.json /data/data/com.baza46.nestcraft/files/config.json && chown $UIDGID /data/data/com.baza46.nestcraft/files/config.json && chmod 660 /data/data/com.baza46.nestcraft/files/config.json" > out/config_written.txt 2>&1 || true
