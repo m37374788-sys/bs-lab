@@ -154,9 +154,9 @@ jobs:
           shot 14_advanced_on
           for k in 1 2 3 4; do $A shell input swipe 880 600 880 120 400; sleep 1; done
           shot 15_bottom_advanced
-          $A shell input tap 880 350; sleep 2
+          $A shell input tap 880 255; sleep 2
           shot 16_dropdown
-          $A shell input tap 880 335; sleep 2
+          $A shell input tap 880 237; sleep 2
           shot 17_selected
           $A shell input tap 1237 44; sleep 3
           shot 18_menu_classic
