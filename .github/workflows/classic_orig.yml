@@ -145,18 +145,24 @@ jobs:
           tapfind 'OK' ok2
           sleep 6
           shot 01_menu
-          # find options.txt and dump
-          $A shell 'for f in $(find /data/data/$PKG /sdcard /storage -name options.txt 2>/dev/null); do echo "== $f"; cat "$f"; done' > out/opts_before.txt 2>&1 || true
-          $A shell 'for f in $(find /data/data/$PKG /sdcard /storage -name options.txt 2>/dev/null); do if grep -q "^gfx_ui_profile" "$f" 2>/dev/null; then sed -i "s/^gfx_ui_profile:.*/gfx_ui_profile:1/" "$f"; else printf "\ngfx_ui_profile:1\n" >> "$f"; fi; echo "edited $f"; grep -n "profile" "$f" || true; done' > out/opts_edit.txt 2>&1 || true
-          $A shell 'find /data/data/$PKG -maxdepth 6 -type f 2>/dev/null | head -80; echo ---; ls -la /sdcard/games/com.mojang/minecraftpe/ 2>&1' > out/files.txt 2>&1 || true
-          $A shell am force-stop "$PKG"; sleep 2
-          $A shell am start -W -n "$ACT"; sleep 8
-          shot 02_menu_after
+          $A shell input tap 640 467; sleep 4
+          shot 10_settings
+          for k in 1 2 3; do $A shell input swipe 270 600 270 120 400; sleep 1; done
+          shot 11_left_scrolled
+          $A shell input tap 270 465; sleep 4
+          shot 12_video
+          for k in 1 2 3 4; do $A shell input swipe 880 600 880 120 400; sleep 1; done
+          shot 13_video_bottom
+          $A shell input tap 880 350; sleep 2
+          shot 14_dropdown
+          $A shell input tap 880 335; sleep 2
+          shot 15_selected
+          $A shell input tap 1237 44; sleep 3
+          shot 16_menu_classic
           $A shell input tap 640 345; sleep 4
-          shot 03_play_classic
+          shot 17_play_classic
           $A shell input tap 850 45; sleep 3
-          shot 04_friends_classic
-          $A shell 'for f in $(find /data/data/$PKG /sdcard /storage -name options.txt 2>/dev/null); do echo "== $f"; grep -n "profile" "$f"; done' > out/opts_after.txt 2>&1 || true
+          shot 18_friends_classic
           $A logcat -d -v threadtime > out/logcat.txt 2>&1 || true
       - uses: actions/upload-artifact@v4
         if: always()
