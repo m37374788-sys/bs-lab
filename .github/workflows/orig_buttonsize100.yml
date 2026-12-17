@@ -134,12 +134,12 @@ jobs:
           $A shell input tap 640 467; sleep 3
           $A shell input tap 270 330; sleep 2
           $A shell input swipe 900 600 900 250 500; sleep 1
-          shot 01_touch_scrolled
-          $A shell input tap 1235 648; sleep 1
-          shot 01_settings_tap
-          $A shell input swipe 890 648 1245 648 600; sleep 1
-          shot 02_settings_drag
-          $A shell input tap 1241 45; sleep 2
+          $A shell input tap 1226 648; sleep 1
+          shot 01_settings_100_try1
+          $A shell input swipe 890 648 1226 648 500; sleep 1
+          shot 02_settings_100_try2
+          $A shell input tap 1237 45; sleep 2
+          shot 02b_afterclose
           $A shell input tap 640 345; sleep 4
           $A shell input tap 850 45; sleep 3
           $A shell input tap 1096 189; sleep 3
