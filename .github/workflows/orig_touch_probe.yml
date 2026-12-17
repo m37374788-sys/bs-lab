@@ -130,14 +130,13 @@ jobs:
           $A shell am start -W -n "$ACT"
           sleep 10
           tapfind 'OK' ok1
-          tapfind 'Allow access to manage all files' allfiles
-          $A shell input keyevent 4 || true
           sleep 2
-          $A shell am start -W -n "$ACT" || true
-          sleep 7
           tapfind 'GOT IT' gotit
+          tapfind 'Allow access to manage all files' allfiles
+          sleep 2
           tapfind 'OK' ok2
-          sleep 6
+          sleep 3
+          shot 00_after_dialogs
           $A shell input tap 640 467; sleep 3
           shot 01_settings
           $A shell input tap 270 330; sleep 2
