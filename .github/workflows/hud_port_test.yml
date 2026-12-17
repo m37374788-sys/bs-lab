@@ -125,7 +125,7 @@ jobs:
           sleep 7
           $A shell am force-stop "$PKG"; sleep 2
           $A shell 'mkdir -p /data/data/com.baza46.nestcraft/files; stat -c %u:%g /data/data/com.baza46.nestcraft' > out/uid.txt 2>&1 || true
-          printf '%s' '{"player_name":"HudAndroid2","servers":[{"name":"NestServer","address":"140.238.31.98","port":41532}],"fov":70.0,"render_distance":10,"music":0.0,"sound":0.0,"fullscreen":false,"language":23,"ui_profile":0}' > /tmp/config.json
+          printf '%s' '{"player_name":"HudAndroid3","servers":[{"name":"NestServer","address":"140.238.31.98","port":41532}],"fov":70.0,"render_distance":10,"music":0.0,"sound":0.0,"fullscreen":false,"language":23,"ui_profile":0}' > /tmp/config.json
           $A push /tmp/config.json /data/local/tmp/config.json >/dev/null
           UIDGID=$(cat out/uid.txt | tr -d '\r\n')
           $A shell "cp /data/local/tmp/config.json /data/data/com.baza46.nestcraft/files/config.json && chown $UIDGID /data/data/com.baza46.nestcraft/files/config.json && chmod 660 /data/data/com.baza46.nestcraft/files/config.json" > out/config_written.txt 2>&1 || true
@@ -143,13 +143,15 @@ jobs:
           $A shell input motionevent DOWN 144 596; sleep 0.4; shot 06_center_mid; $A shell input motionevent UP 144 596; sleep 0.4
           # action/jump button
           $A shell input motionevent DOWN 1181 582; sleep 0.25; shot 07_jump_mid; $A shell input motionevent UP 1181 582; sleep 0.8
-          # chat button, type, send
+          # chat button, type, send via IME action/enter
           $A shell input tap 640 28; sleep 1.5; shot 08_chat_open
-          $A shell input text 'hi nest'; sleep 0.8; shot 09_chat_typed
-          $A shell input tap 1250 312; sleep 1.2; shot 10_chat_sendtap
-          $A shell input keyevent 66; sleep 1.2; shot 11_chat_enter
-          # hardware back button (triangle) should open pause menu
-          $A shell input keyevent 4; sleep 1.2; shot 12_back_menu
+          $A shell input text 'hi%snest'; sleep 0.8; shot 09_chat_typed
+          $A shell input keyevent 66; sleep 1.2; shot 10_chat_enter
+          sleep 1.5; shot 11_after_send
+          # open chat again, Back closes chat/keyboard, second Back opens pause menu
+          $A shell input tap 640 28; sleep 1.5; shot 12_chat2_open
+          $A shell input keyevent 4; sleep 1.2; shot 13_chat2_back
+          $A shell input keyevent 4; sleep 1.2; shot 14_pause_menu
           $A logcat -d -v threadtime > out/logcat.txt 2>&1 || true
           grep -iE 'panic|FATAL EXCEPTION|AndroidRuntime' out/logcat.txt | head -20 || true
       - uses: actions/upload-artifact@v4
