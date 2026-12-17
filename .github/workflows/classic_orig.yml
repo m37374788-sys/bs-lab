@@ -146,23 +146,24 @@ jobs:
           sleep 6
           shot 01_menu
           $A shell input tap 640 467; sleep 4
-          shot 10_settings
           for k in 1 2 3; do $A shell input swipe 270 600 270 120 400; sleep 1; done
-          shot 11_left_scrolled
           $A shell input tap 270 465; sleep 4
-          shot 12_video
           for k in 1 2 3 4; do $A shell input swipe 880 600 880 120 400; sleep 1; done
           shot 13_video_bottom
+          $A shell input tap 578 650; sleep 2
+          shot 14_advanced_on
+          for k in 1 2 3 4; do $A shell input swipe 880 600 880 120 400; sleep 1; done
+          shot 15_bottom_advanced
           $A shell input tap 880 350; sleep 2
-          shot 14_dropdown
+          shot 16_dropdown
           $A shell input tap 880 335; sleep 2
-          shot 15_selected
+          shot 17_selected
           $A shell input tap 1237 44; sleep 3
-          shot 16_menu_classic
+          shot 18_menu_classic
           $A shell input tap 640 345; sleep 4
-          shot 17_play_classic
+          shot 19_play_classic
           $A shell input tap 850 45; sleep 3
-          shot 18_friends_classic
+          shot 20_friends_classic
           $A logcat -d -v threadtime > out/logcat.txt 2>&1 || true
       - uses: actions/upload-artifact@v4
         if: always()
