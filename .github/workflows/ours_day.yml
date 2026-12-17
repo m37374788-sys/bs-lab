@@ -1,0 +1,143 @@
+name: ours-day-probe
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: "Public APK URL"
+        required: true
+        default: "https://github.com/m37374788-sys/bs-lab/releases/download/orig115/base.apk"
+      package:
+        description: "Android package"
+        required: true
+        default: "jopa.triggertrash.minecraft"
+      activity:
+        description: "Activity"
+        required: true
+        default: "jopa.triggertrash.minecraft/com.mojang.minecraftpe.MainActivity"
+      prefix:
+        description: "Screenshot prefix"
+        required: true
+        default: "orig"
+jobs:
+  phone:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    env:
+      APK_URL: ${{ inputs.apk_url }}
+      PKG: ${{ inputs.package }}
+      ACT: ${{ inputs.activity }}
+      PREFIX: ${{ inputs.prefix }}
+    steps:
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq android-tools-adb unzip python3 >/dev/null
+          sudo modprobe binder_linux
+          sudo mkdir -p /dev/binderfs
+          sudo mount -t binder binder /dev/binderfs
+      - name: docker login
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: printf '%s' "$DOCKERHUB_TOKEN" | docker login docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
+      - name: redroid
+        run: |
+          docker pull redroid/redroid:14.0.0-latest >/dev/null
+          boot() {
+            docker rm -f redroid >/dev/null 2>&1
+            sudo umount /dev/binderfs 2>/dev/null
+            sudo mount -t binder binder /dev/binderfs
+            docker run -d --name redroid --privileged -v /dev/binderfs:/dev/binderfs \
+              -p 127.0.0.1:5555:5555 --memory 6g redroid/redroid:14.0.0-latest \
+              androidboot.redroid_gpu_mode=guest \
+              androidboot.redroid_width=720 androidboot.redroid_height=1280 \
+              androidboot.redroid_dpi=240 androidboot.use_memfd=true >/tmp/run.out 2>/tmp/run.err || { echo "run failed: $(tail -2 /tmp/run.err)"; return 1; }
+            local d=$((SECONDS + 150))
+            until [ $SECONDS -ge $d ]; do
+              sleep 3
+              docker inspect -f '{{.State.Running}}' redroid 2>/dev/null | grep -q true || { echo "-- died"; docker logs redroid 2>&1 | tail -10; return 1; }
+              [ "$(timeout 10 docker exec redroid getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && return 0
+            done
+            return 1
+          }
+          for a in 1 2 3 4 5 6; do
+            echo "== attempt $a"
+            boot && { echo "booted $a"; exit 0; }
+            docker rm -f redroid >/dev/null 2>&1
+            if [ $((a % 2)) = 0 ]; then docker pull redroid/redroid:14.0.0-latest >/dev/null 2>&1 || true; docker image prune -f >/dev/null 2>&1; fi
+            sleep 6
+          done
+          echo "no boot"; exit 1
+      - name: helper
+        run: |
+          cat > /tmp/cx.py <<'PY'
+          import re,sys
+          try:
+              x = open('/tmp/ui.xml', encoding='utf-8', errors='ignore').read()
+          except Exception:
+              raise SystemExit(1)
+          p = sys.argv[1]
+          for m in re.finditer(r'<node[^>]*>', x):
+              t = m.group(0)
+              if p in t:
+                  b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', t)
+                  if b:
+                      a = list(map(int, b.groups()))
+                      print((a[0] + a[2]) // 2, (a[1] + a[3]) // 2)
+                      break
+          PY
+      - name: install
+        run: |
+          set -e
+          A="timeout 120 adb -s 127.0.0.1:5555"
+          timeout 30 adb connect 127.0.0.1:5555 || true
+          $A wait-for-device
+          $A shell 'svc power stayon true'
+          $A shell 'settings put system screen_off_timeout 2147483647'
+          $A shell 'settings put global window_animation_scale 0'
+          $A shell 'settings put global transition_animation_scale 0'
+          $A shell 'settings put global animator_duration_scale 0'
+          $A shell input keyevent 82 || true
+          curl -sfL -o /tmp/app.apk "$APK_URL"
+          $A install -r -g /tmp/app.apk
+          $A shell cmd appops set "$PKG" MANAGE_EXTERNAL_STORAGE allow || true
+          $A shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
+          curl -sfL -o /tmp/cliphelper.apk https://github.com/m37374788-sys/bs-lab/releases/download/helpers/cliphelper.apk
+          $A install -r /tmp/cliphelper.apk || true
+      - name: run
+        if: always()
+        run: |
+          timeout 30 adb connect 127.0.0.1:5555 || true
+          A="timeout 120 adb -s 127.0.0.1:5555"
+          $A wait-for-device || true
+          $A root || true
+          sleep 2
+          timeout 30 adb connect 127.0.0.1:5555 || true
+          A="timeout 120 adb -s 127.0.0.1:5555"
+          $A wait-for-device || true
+          mkdir -p out
+          shot() { $A exec-out screencap -p > "out/$1.png" 2>/dev/null || true; echo "shot $1 $(stat -c%s "out/$1.png" 2>/dev/null)"; }
+          $A shell 'settings put system accelerometer_rotation 0'
+          $A shell 'settings put system user_rotation 1'
+          $A shell 'settings put secure immersive_mode_confirmations confirmed'
+          sleep 2
+          $A shell am start -W -n "$ACT"; sleep 7
+          $A shell am force-stop "$PKG"; sleep 2
+          $A shell 'mkdir -p /data/data/com.baza46.nestcraft/files; stat -c %u:%g /data/data/com.baza46.nestcraft' > out/uid.txt 2>&1 || true
+          printf '%s' '{"player_name":"Steve","servers":[{"name":"NestServer","address":"140.238.31.98","port":41532}],"fov":70.0,"render_distance":10,"music":0.0,"sound":0.0,"fullscreen":false,"language":23,"ui_profile":0}' > /tmp/config.json
+          $A push /tmp/config.json /data/local/tmp/config.json >/dev/null
+          UIDGID=$(cat out/uid.txt | tr -d '\r\n')
+          $A shell "cp /data/local/tmp/config.json /data/data/com.baza46.nestcraft/files/config.json && chown $UIDGID /data/data/com.baza46.nestcraft/files/config.json && chmod 660 /data/data/com.baza46.nestcraft/files/config.json" > out/config_written.txt 2>&1 || true
+          $A shell am start -W -n "$ACT"; sleep 6
+          $A shell input tap 640 345; sleep 2
+          $A shell input tap 850 50; sleep 4
+          $A shell input tap 600 337
+          sleep 14
+          shot 01_game_day
+          $A logcat -d -v threadtime > out/logcat.txt 2>&1 || true
+          grep -iE 'panic|FATAL EXCEPTION|AndroidRuntime' out/logcat.txt | head -20 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: out
+          path: out/
