@@ -110,6 +110,11 @@ jobs:
           timeout 30 adb connect 127.0.0.1:5555 || true
           A="timeout 120 adb -s 127.0.0.1:5555"
           $A wait-for-device || true
+          $A root || true
+          sleep 2
+          timeout 30 adb connect 127.0.0.1:5555 || true
+          A="timeout 120 adb -s 127.0.0.1:5555"
+          $A wait-for-device || true
           mkdir -p out
           shot() { $A exec-out screencap -p > "out/$1.png" 2>/dev/null || true; echo "shot $1 $(stat -c%s "out/$1.png" 2>/dev/null)"; }
           dump() { timeout 60 $A exec-out uiautomator dump /dev/tty 2>/dev/null > /tmp/ui.xml || true; cp /tmp/ui.xml "out/ui_$1.xml" 2>/dev/null || true; }
@@ -141,8 +146,9 @@ jobs:
           sleep 6
           shot 01_menu
           # find options.txt and dump
-          $A shell 'for f in $(find /sdcard /storage /data -name options.txt 2>/dev/null); do echo "== $f"; cat "$f"; done' > out/opts_before.txt 2>&1 || true
-          $A shell 'for f in $(find /sdcard /storage /data -name options.txt 2>/dev/null); do if grep -q "^gfx_ui_profile" "$f" 2>/dev/null; then sed -i "s/^gfx_ui_profile:.*/gfx_ui_profile:1/" "$f"; else printf "\ngfx_ui_profile:1\n" >> "$f"; fi; echo "edited $f"; grep -n "profile" "$f" || true; done' > out/opts_edit.txt 2>&1 || true
+          $A shell 'for f in $(find /data/data/$PKG /sdcard /storage -name options.txt 2>/dev/null); do echo "== $f"; cat "$f"; done' > out/opts_before.txt 2>&1 || true
+          $A shell 'for f in $(find /data/data/$PKG /sdcard /storage -name options.txt 2>/dev/null); do if grep -q "^gfx_ui_profile" "$f" 2>/dev/null; then sed -i "s/^gfx_ui_profile:.*/gfx_ui_profile:1/" "$f"; else printf "\ngfx_ui_profile:1\n" >> "$f"; fi; echo "edited $f"; grep -n "profile" "$f" || true; done' > out/opts_edit.txt 2>&1 || true
+          $A shell 'find /data/data/$PKG -maxdepth 6 -type f 2>/dev/null | head -80; echo ---; ls -la /sdcard/games/com.mojang/minecraftpe/ 2>&1' > out/files.txt 2>&1 || true
           $A shell am force-stop "$PKG"; sleep 2
           $A shell am start -W -n "$ACT"; sleep 8
           shot 02_menu_after
@@ -150,7 +156,7 @@ jobs:
           shot 03_play_classic
           $A shell input tap 850 45; sleep 3
           shot 04_friends_classic
-          $A shell 'for f in $(find /sdcard /storage /data -name options.txt 2>/dev/null); do echo "== $f"; grep -n "profile" "$f"; done' > out/opts_after.txt 2>&1 || true
+          $A shell 'for f in $(find /data/data/$PKG /sdcard /storage -name options.txt 2>/dev/null); do echo "== $f"; grep -n "profile" "$f"; done' > out/opts_after.txt 2>&1 || true
           $A logcat -d -v threadtime > out/logcat.txt 2>&1 || true
       - uses: actions/upload-artifact@v4
         if: always()
