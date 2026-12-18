@@ -22,7 +22,9 @@ jobs:
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
             android-tools-adb curl xz-utils openssh-client tigervnc-standalone-server \
-            novnc websockify scrcpy scrcpy-server openbox xdotool wmctrl unzip ca-certificates >/dev/null
+            novnc websockify openbox xdotool wmctrl unzip ca-certificates \
+            meson ninja-build build-essential pkg-config libsdl2-dev \
+            libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libavdevice-dev >/dev/null
       - name: binder
         run: |
           sudo modprobe binder_linux
@@ -73,12 +75,24 @@ jobs:
           $A shell 'settings put global animator_duration_scale 0'
           $A shell 'settings put system accelerometer_rotation 0' || true
           $A shell 'settings put system user_rotation 1' || true
-          $A shell 'input keyevent 82' || true
+          $A shell 'input keyevent 224' || true
           $A shell 'wm size; getprop ro.build.version.release; getprop ro.product.cpu.abilist'
+      - name: build scrcpy
+        run: |
+          set -e
+          cd /opt
+          curl -fsSL --retry 3 --max-time 90 -o scrcpy-server-v3.3.4 https://github.com/Genymobile/scrcpy/releases/download/v3.3.4/scrcpy-server-v3.3.4
+          curl -fsSL --retry 3 --max-time 90 -o scrcpy.tar.gz https://github.com/Genymobile/scrcpy/archive/refs/tags/v3.3.4.tar.gz
+          tar xzf scrcpy.tar.gz
+          cd scrcpy-3.3.4
+          meson setup build --buildtype=release -Dprebuilt_server=/opt/scrcpy-server-v3.3.4 -Dusb=false >/tmp/meson.log 2>&1 || { tail -50 /tmp/meson.log; exit 1; }
+          ninja -C build >/tmp/ninja.log 2>&1 || { tail -50 /tmp/ninja.log; exit 1; }
+          ls -l build/app/scrcpy /opt/scrcpy-server-v3.3.4
       - name: desktop
         run: |
           set -e
-          export DISPLAY=:0
+          export DISPLAY=:0 SCRCPY_SERVER_PATH=/opt/scrcpy-server-v3.3.4
+          SCRCPY=/opt/scrcpy-3.3.4/build/app/scrcpy
           Xvnc :0 -geometry 1280x720 -depth 24 -rfbport 5900 -localhost -SecurityTypes None -AlwaysShared -AcceptKeyEvents -AcceptPointerEvents -nolisten tcp >/tmp/xvnc.log 2>&1 &
           sleep 3
           DISPLAY=:0 openbox >/tmp/openbox.log 2>&1 &
@@ -88,7 +102,7 @@ jobs:
           chmod +x /tmp/cloudflared
           nohup /tmp/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:6080 >/tmp/cloudflared.log 2>&1 &
           sleep 3
-          scrcpy -s 127.0.0.1:5555 --max-size=1280 --fullscreen >/tmp/scrcpy.log 2>&1 &
+          $SCRCPY --no-audio -s 127.0.0.1:5555 --max-size=1280 --fullscreen >/tmp/scrcpy.log 2>&1 &
           sleep 7
           DISPLAY=:0 wmctrl -l > /tmp/wm.log 2>&1 || true
           WID=$(DISPLAY=:0 xdotool search --onlyvisible --class scrcpy 2>/dev/null | head -1 || true)
@@ -122,6 +136,6 @@ jobs:
             sleep 20
             if ! pgrep -f 'scrcpy' >/dev/null 2>&1; then
               timeout 30 adb connect 127.0.0.1:5555 >/dev/null 2>&1 || true
-              DISPLAY=:0 scrcpy -s 127.0.0.1:5555 --max-size=1280 --fullscreen >/tmp/scrcpy.log 2>&1 &
+              DISPLAY=:0 $SCRCPY --no-audio -s 127.0.0.1:5555 --max-size=1280 --fullscreen >/tmp/scrcpy.log 2>&1 &
             fi
           done
