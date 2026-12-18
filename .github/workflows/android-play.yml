@@ -21,8 +21,8 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
-            android-tools-adb curl xz-utils openssh-client xvfb x11vnc \
-            novnc websockify scrcpy scrcpy-server openbox unzip ca-certificates >/dev/null
+            android-tools-adb curl xz-utils openssh-client tigervnc-standalone-server \
+            novnc websockify scrcpy scrcpy-server openbox xdotool wmctrl unzip ca-certificates >/dev/null
       - name: binder
         run: |
           sudo modprobe binder_linux
@@ -79,17 +79,21 @@ jobs:
         run: |
           set -e
           export DISPLAY=:0
-          Xvfb :0 -screen 0 1280x720x24 -nolisten tcp >/tmp/xvfb.log 2>&1 &
+          Xvnc :0 -geometry 1280x720 -depth 24 -rfbport 5900 -localhost -SecurityTypes None -AlwaysShared -AcceptKeyEvents -AcceptPointerEvents -nolisten tcp >/tmp/xvnc.log 2>&1 &
+          sleep 3
+          DISPLAY=:0 openbox >/tmp/openbox.log 2>&1 &
           sleep 2
-          openbox >/tmp/openbox.log 2>&1 &
-          sleep 2
-          x11vnc -display :0 -forever -shared -nopw -localhost -rfbport 5900 >/tmp/x11vnc.log 2>&1 &
           websockify --web=/usr/share/novnc/ 6080 127.0.0.1:5900 >/tmp/websockify.log 2>&1 &
           curl -fsSL --retry 3 --max-time 90 -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64
           chmod +x /tmp/cloudflared
           nohup /tmp/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:6080 >/tmp/cloudflared.log 2>&1 &
           sleep 3
           scrcpy -s 127.0.0.1:5555 --max-size=1280 --fullscreen >/tmp/scrcpy.log 2>&1 &
+          sleep 7
+          DISPLAY=:0 wmctrl -l > /tmp/wm.log 2>&1 || true
+          WID=$(DISPLAY=:0 xdotool search --onlyvisible --class scrcpy 2>/dev/null | head -1 || true)
+          if [ -z "$WID" ]; then WID=$(DISPLAY=:0 xdotool search --onlyvisible --name 'redroid|Android' 2>/dev/null | head -1 || true); fi
+          if [ -n "$WID" ]; then DISPLAY=:0 xdotool windowactivate --sync "$WID" 2>/dev/null || true; fi
           URL=""
           for i in $(seq 1 30); do
             URL=$(grep -Eo 'https://[a-zA-Z0-9.-]+\.trycloudflare\.com' /tmp/cloudflared.log | head -1 || true)
