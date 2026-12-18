@@ -89,7 +89,7 @@ jobs:
           chmod +x /tmp/cloudflared
           nohup /tmp/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:6080 >/tmp/cloudflared.log 2>&1 &
           sleep 3
-          scrcpy --max-size=1280 --fullscreen >/tmp/scrcpy.log 2>&1 &
+          scrcpy -s 127.0.0.1:5555 --max-size=1280 --fullscreen >/tmp/scrcpy.log 2>&1 &
           URL=""
           for i in $(seq 1 30); do
             URL=$(grep -Eo 'https://[a-zA-Z0-9.-]+\.trycloudflare\.com' /tmp/cloudflared.log | head -1 || true)
@@ -120,6 +120,6 @@ jobs:
             sleep 20
             if ! pgrep -f 'scrcpy' >/dev/null 2>&1; then
               timeout 30 adb connect 127.0.0.1:5555 >/dev/null 2>&1 || true
-              DISPLAY=:0 scrcpy --max-size=1280 --fullscreen >/tmp/scrcpy.log 2>&1 &
+              DISPLAY=:0 scrcpy -s 127.0.0.1:5555 --max-size=1280 --fullscreen >/tmp/scrcpy.log 2>&1 &
             fi
           done
