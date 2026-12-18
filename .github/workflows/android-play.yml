@@ -1,0 +1,112 @@
+name: android-play
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "Session length in minutes (max 300)"
+        default: "60"
+      bitrate:
+        description: "Video bitrate (bps)"
+        default: "8000000"
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 360
+    steps:
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+            android-tools-adb curl xz-utils openssh-client xvfb x11vnc \
+            novnc websockify scrcpy openbox unzip ca-certificates >/dev/null
+      - name: binder
+        run: |
+          sudo modprobe binder_linux
+          sudo mkdir -p /dev/binderfs
+          sudo mount -t binder binder /dev/binderfs
+          ls -l /dev/binderfs | head -3
+      - name: redroid
+        run: |
+          if [ -n "${{ secrets.DOCKERHUB_TOKEN }}" ]; then
+            printf '%s' "${{ secrets.DOCKERHUB_TOKEN }}" | docker login docker.io -u "${{ secrets.DOCKERHUB_USERNAME }}" --password-stdin >/dev/null 2>&1 || true
+          fi
+          docker pull redroid/redroid:14.0.0-latest >/dev/null
+          boot() {
+            docker rm -f redroid >/dev/null 2>&1
+            sudo umount /dev/binderfs 2>/dev/null
+            sudo mount -t binder binder /dev/binderfs
+            docker run -d --name redroid --privileged -v /dev/binderfs:/dev/binderfs \
+              -p 127.0.0.1:5555:5555 --memory 6g redroid/redroid:14.0.0-latest \
+              androidboot.redroid_gpu_mode=guest \
+              androidboot.redroid_width=1280 androidboot.redroid_height=720 \
+              androidboot.redroid_dpi=240 androidboot.use_memfd=true >/tmp/run.out 2>/tmp/run.err || { echo "run failed: $(tail -2 /tmp/run.err)"; return 1; }
+            local d=$((SECONDS + 150))
+            until [ $SECONDS -ge $d ]; do
+              sleep 3
+              docker inspect -f '{{.State.Running}}' redroid 2>/dev/null | grep -q true || { echo "-- died"; docker logs redroid 2>&1 | tail -10; return 1; }
+              [ "$(timeout 10 docker exec redroid getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && return 0
+            done
+            return 1
+          }
+          for a in 1 2 3 4 5 6; do
+            echo "== attempt $a"
+            boot && { echo "booted $a"; exit 0; }
+            docker rm -f redroid >/dev/null 2>&1
+            if [ $((a % 2)) = 0 ]; then docker pull redroid/redroid:14.0.0-latest >/dev/null 2>&1 || true; docker image prune -f >/dev/null 2>&1; fi
+            sleep 6
+          done
+          echo "no boot"; exit 1
+      - name: prep
+        run: |
+          set -e
+          timeout 30 adb connect 127.0.0.1:5555 || true
+          timeout 60 adb -s 127.0.0.1:5555 wait-for-device
+          A="timeout 120 adb -s 127.0.0.1:5555"
+          $A shell 'svc power stayon true'
+          $A shell 'settings put system screen_off_timeout 2147483647'
+          $A shell 'settings put global window_animation_scale 0'
+          $A shell 'settings put global transition_animation_scale 0'
+          $A shell 'settings put global animator_duration_scale 0'
+          $A shell 'settings put system accelerometer_rotation 0' || true
+          $A shell 'settings put system user_rotation 1' || true
+          $A shell 'input keyevent 82' || true
+          $A shell 'wm size; getprop ro.build.version.release; getprop ro.product.cpu.abilist'
+      - name: desktop
+        run: |
+          set -e
+          export DISPLAY=:0
+          Xvfb :0 -screen 0 1280x720x24 -nolisten tcp >/tmp/xvfb.log 2>&1 &
+          sleep 2
+          openbox >/tmp/openbox.log 2>&1 &
+          sleep 2
+          x11vnc -display :0 -forever -shared -nopw -localhost -rfbport 5900 >/tmp/x11vnc.log 2>&1 &
+          websockify --web=/usr/share/novnc/ 6080 127.0.0.1:5900 >/tmp/websockify.log 2>&1 &
+          curl -fsSL -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64
+          chmod +x /tmp/cloudflared
+          nohup /tmp/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:6080 >/tmp/cloudflared.log 2>&1 &
+          sleep 3
+          scrcpy --no-audio --max-size=1280 --video-bit-rate=${{ inputs.bitrate }} --window-title=Android --fullscreen >/tmp/scrcpy.log 2>&1 &
+          URL=""
+          for i in $(seq 1 30); do
+            URL=$(grep -Eo 'https://[a-zA-Z0-9.-]+\.trycloudflare\.com' /tmp/cloudflared.log | head -1 || true)
+            [ -n "$URL" ] && break
+            sleep 2
+          done
+          echo "URL=$URL"
+          echo "### Android Android 14 arm64-v8a готов" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$URL" ]; then
+            echo "Открой в браузере: ${URL}/vnc.html?autoconnect=1&resize=scale&reconnect=1" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "URL не получен — смотри /tmp/cloudflared.log" >> "$GITHUB_STEP_SUMMARY"
+            tail -20 /tmp/cloudflared.log || true
+          fi
+          echo "Управление: касание/мышь в окне Android; сессия ${URL:-?} до ${{ inputs.minutes }} мин."
+          END=$(( $(date +%s) + ${{ inputs.minutes }} * 60 ))
+          while [ "$(date +%s)" -lt "$END" ]; do
+            sleep 20
+            if ! pgrep -f 'scrcpy' >/dev/null 2>&1; then
+              timeout 30 adb connect 127.0.0.1:5555 >/dev/null 2>&1 || true
+              DISPLAY=:0 scrcpy --no-audio --max-size=1280 --video-bit-rate=${{ inputs.bitrate }} --window-title=Android --fullscreen >/tmp/scrcpy.log 2>&1 &
+            fi
+          done
