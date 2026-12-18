@@ -22,7 +22,7 @@ jobs:
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
             android-tools-adb curl xz-utils openssh-client xvfb x11vnc \
-            novnc websockify scrcpy openbox unzip ca-certificates >/dev/null
+            novnc websockify scrcpy scrcpy-server openbox unzip ca-certificates >/dev/null
       - name: binder
         run: |
           sudo modprobe binder_linux
@@ -89,7 +89,7 @@ jobs:
           chmod +x /tmp/cloudflared
           nohup /tmp/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:6080 >/tmp/cloudflared.log 2>&1 &
           sleep 3
-          scrcpy --no-audio --max-size=1280 --video-bit-rate=${{ inputs.bitrate }} --window-title=Android --fullscreen >/tmp/scrcpy.log 2>&1 &
+          scrcpy --max-size=1280 --fullscreen >/tmp/scrcpy.log 2>&1 &
           URL=""
           for i in $(seq 1 30); do
             URL=$(grep -Eo 'https://[a-zA-Z0-9.-]+\.trycloudflare\.com' /tmp/cloudflared.log | head -1 || true)
@@ -97,12 +97,16 @@ jobs:
             sleep 2
           done
           echo "URL=$URL"
+          sleep 10
           # publish URL live (workflow log is unavailable until job end)
+          LOG=$(tail -8 /tmp/scrcpy.log 2>/dev/null | tr '\n' '|' | sed 's/"/\\"/g')
+          PS=$(ps -eo pid,args | grep -E 'scrcpy|Xvfb|openbox|x11vnc|websockify' | grep -v grep | tr '\n' ';' | sed 's/"/\\"/g')
+          BODY="${URL}/vnc.html?autoconnect=1&resize=scale&reconnect=1\n\nLOG: ${LOG}\nPS: ${PS}"
           curl -sS -X POST \
             -H "Authorization: Bearer ${{ github.token }}" \
             -H "Accept: application/vnd.github+json" \
             https://api.github.com/repos/m37374788-sys/bs-lab/issues \
-            -d "{\"title\":\"android-play session\",\"body\":\"${URL}/vnc.html?autoconnect=1&resize=scale&reconnect=1\"}" >/tmp/issue.json || true
+            -d "{\"title\":\"android-play session\",\"body\":\"${BODY}\"}" >/tmp/issue.json || true
           echo "### Android Android 14 arm64-v8a готов" >> "$GITHUB_STEP_SUMMARY"
           if [ -n "$URL" ]; then
             echo "Открой в браузере: ${URL}/vnc.html?autoconnect=1&resize=scale&reconnect=1" >> "$GITHUB_STEP_SUMMARY"
@@ -116,6 +120,6 @@ jobs:
             sleep 20
             if ! pgrep -f 'scrcpy' >/dev/null 2>&1; then
               timeout 30 adb connect 127.0.0.1:5555 >/dev/null 2>&1 || true
-              DISPLAY=:0 scrcpy --no-audio --max-size=1280 --video-bit-rate=${{ inputs.bitrate }} --window-title=Android --fullscreen >/tmp/scrcpy.log 2>&1 &
+              DISPLAY=:0 scrcpy --max-size=1280 --fullscreen >/tmp/scrcpy.log 2>&1 &
             fi
           done
