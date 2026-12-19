@@ -131,7 +131,7 @@ jobs:
           start_stream
           READY=0
           for i in $(seq 1 45); do
-            if curl -fsS --max-time 2 http://127.0.0.1:8080/health 2>/dev/null | grep -q '"ready":true'; then READY=1; break; fi
+            if curl -fsS --max-time 2 http://127.0.0.1:8080/health 2>/dev/null | python3 -c 'import sys,json; sys.exit(0 if json.load(sys.stdin).get("ready") else 1)' 2>/dev/null; then READY=1; break; fi
             sleep 1
           done
           echo "ready=$READY"
