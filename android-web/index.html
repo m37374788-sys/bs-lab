@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Android · Brawl Stars</title>
+<style>
+  html, body {
+    margin: 0; width: 100%; height: 100%; background: #000; overflow: hidden;
+    color: #fff; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    -webkit-user-select: none; user-select: none; touch-action: none;
+  }
+  #wrap {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: #000; touch-action: none;
+  }
+  canvas {
+    display: block; background: #000; touch-action: none; outline: none;
+    image-rendering: auto;
+  }
+  #ui {
+    position: fixed; top: max(6px, env(safe-area-inset-top)); left: max(6px, env(safe-area-inset-left));
+    z-index: 10; display: flex; flex-direction: column; gap: 6px; align-items: flex-start;
+  }
+  #menuBtn {
+    width: 38px; height: 38px; border-radius: 50%; background: rgba(0,0,0,.45);
+    color: #fff; border: 1px solid rgba(255,255,255,.25); font-size: 19px;
+    line-height: 1; padding: 0; touch-action: manipulation;
+  }
+  #menu {
+    display: none; flex-wrap: wrap; gap: 6px; max-width: calc(100vw - 20px);
+  }
+  #menu.open { display: flex; }
+  #menu button {
+    height: 38px; padding: 0 11px; border-radius: 10px; background: rgba(0,0,0,.68);
+    color: #fff; border: 1px solid rgba(255,255,255,.28); font-size: 13px;
+    white-space: nowrap; touch-action: manipulation;
+  }
+  #status {
+    position: fixed; bottom: max(4px, env(safe-area-inset-bottom));
+    left: max(6px, env(safe-area-inset-left)); z-index: 10; font-size: 11px;
+    color: #ddd; text-shadow: 0 1px 2px #000; pointer-events: none;
+    background: rgba(0,0,0,.35); padding: 2px 6px; border-radius: 6px;
+  }
+  #center {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    z-index: 20; pointer-events: none; font-size: 15px; text-align: center;
+    padding: 24px; background: rgba(0,0,0,.72); line-height: 1.45;
+  }
+  #center.hidden { display: none; }
+  #center small { color: #bbb; display: block; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="screen" tabindex="0"></canvas></div>
+<div id="ui">
+  <button id="menuBtn" aria-label="Меню">☰</button>
+  <div id="menu">
+    <button data-key="4">◀ Назад</button>
+    <button data-key="3">● Домой</button>
+    <button data-key="187">▣ Недавние</button>
+    <button id="btnText">⌨ Текст</button>
+    <button id="btnFs">⛶ На весь экран</button>
+  </div>
+</div>
+<div id="status">Подключение…</div>
+<div id="center">Подключение к Android…<small>Прямой H.264 · 854×480 · 30 fps</small></div>
+<script>
+(() => {
+  'use strict';
+  const canvas = document.getElementById('screen');
+  const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+  const statusEl = document.getElementById('status');
+  const centerEl = document.getElementById('center');
+  const menu = document.getElementById('menu');
+  const menuBtn = document.getElementById('menuBtn');
+
+  let ws = null;
+  let meta = null;
+  let decoder = null;
+  let configured = false;
+  let reconnectTimer = null;
+  let frameCount = 0;
+  let fps = 0;
+  let decodeErrors = 0;
+  const activePointers = new Map();
+  let nextPointerId = 10;
+
+  function setStatus(text) { statusEl.textContent = text; }
+  function showCenter(html) { centerEl.innerHTML = html; centerEl.classList.remove('hidden'); }
+  function hideCenter() { centerEl.classList.add('hidden'); }
+
+  function layout() {
+    if (!meta) return;
+    const ar = meta.w / meta.h;
+    let w = window.innerWidth;
+    let h = w / ar;
+    if (h > window.innerHeight) { h = window.innerHeight; w = h * ar; }
+    canvas.style.width = Math.max(1, Math.floor(w)) + 'px';
+    canvas.style.height = Math.max(1, Math.floor(h)) + 'px';
+  }
+  window.addEventListener('resize', layout);
+  window.addEventListener('orientationchange', () => setTimeout(layout, 150));
+
+  function send(obj) {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      try { ws.send(JSON.stringify(obj)); } catch (e) {}
+    }
+  }
+
+  function mapPoint(e) {
+    const r = canvas.getBoundingClientRect();
+    const x = Math.floor((e.clientX - r.left) / Math.max(1, r.width) * meta.w);
+    const y = Math.floor((e.clientY - r.top) / Math.max(1, r.height) * meta.h);
+    return {
+      x: Math.max(0, Math.min(meta.w - 1, x)),
+      y: Math.max(0, Math.min(meta.h - 1, y))
+    };
+  }
+
+  function setupDecoder(m) {
+    meta = { w: m.width, h: m.height };
+    canvas.width = meta.w;
+    canvas.height = meta.h;
+    layout();
+    try {
+      let desc;
+      try {
+        const bin = atob(m.description || '');
+        desc = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) desc[i] = bin.charCodeAt(i);
+      } catch (e) { desc = undefined; }
+      if (decoder) { try { decoder.close(); } catch (e) {} }
+      configured = false;
+      decoder = new VideoDecoder({
+        output(frame) {
+          try { ctx.drawImage(frame, 0, 0, meta.w, meta.h); frameCount++; }
+          finally { frame.close(); }
+        },
+        error(err) {
+          decodeErrors++;
+          configured = false;
+          console.error('decoder error', err);
+          if (decodeErrors <= 3) {
+            showCenter('Ошибка декодера: ' + (err && err.message ? err.message : err) +
+              '<small>Переподключение…</small>');
+            setTimeout(reconnectNow, 1200);
+          }
+        }
+      });
+      const cfg = { codec: m.codec, optimizeForLatency: true };
+      if (desc && desc.length) cfg.description = desc;
+      decoder.configure(cfg);
+      configured = true;
+      hideCenter();
+    } catch (e) {
+      console.error('configure failed', e);
+      showCenter('Не удалось запустить H.264 декодер: ' + e.message +
+        '<small>Проверь, что браузер поддерживает WebCodecs H.264 (Chrome / Edge / Safari 17+)</small>');
+    }
+  }
+
+  function reconnectNow() {
+    if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+    if (ws) {
+      try { ws.onclose = null; ws.close(); } catch (e) {}
+      ws = null;
+    }
+    connect();
+  }
+
+  function connect() {
+    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    const sock = new WebSocket(proto + '://' + location.host + '/ws');
+    sock.binaryType = 'arraybuffer';
+    ws = sock;
+    sock.onopen = () => { setStatus('Соединение установлено…'); };
+    sock.onmessage = (ev) => {
+      if (typeof ev.data === 'string') {
+        if (ev.data.indexOf('"meta"') !== -1) {
+          try {
+            const m = JSON.parse(ev.data);
+            if (m.type === 'meta') setupDecoder(m);
+          } catch (e) { console.error(e); }
+        }
+        return;
+      }
+      if (!decoder || !configured || !meta) return;
+      const buf = ev.data;
+      if (buf.byteLength < 10) return;
+      const dv = new DataView(buf);
+      const isKey = dv.getUint8(0) === 1;
+      const ts = dv.getUint32(1) * 4294967296 + dv.getUint32(5);
+      const data = new Uint8Array(buf, 9);
+      try {
+        decoder.decode(new EncodedVideoChunk({
+          type: isKey ? 'key' : 'delta',
+          timestamp: ts,
+          data: data
+        }));
+      } catch (e) {
+        decodeErrors++;
+        configured = false;
+        console.error('decode failed', e);
+        setTimeout(reconnectNow, 1000);
+      }
+    };
+    sock.onclose = () => {
+      if (ws !== sock) return;
+      configured = false;
+      setStatus('Соединение потеряно — переподключение…');
+      showCenter('Соединение потеряно<small>Переподключение…</small>');
+      reconnectTimer = setTimeout(connect, 1000);
+    };
+    sock.onerror = () => { /* onclose will handle reconnect */ };
+  }
+
+  // Touch / mouse -> Android touch events (multi-touch supported)
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (!meta) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    menu.classList.remove('open');
+    try { canvas.setPointerCapture(e.pointerId); } catch (e2) {}
+    const id = nextPointerId++;
+    activePointers.set(e.pointerId, { id: id, lastMove: 0 });
+    const p = mapPoint(e);
+    send({ t: 'touch', action: 0, id: id, x: p.x, y: p.y });
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    const rec = activePointers.get(e.pointerId);
+    if (!rec || !meta) return;
+    e.preventDefault();
+    const now = performance.now();
+    if (now - rec.lastMove < 15) return;
+    rec.lastMove = now;
+    const p = mapPoint(e);
+    send({ t: 'touch', action: 2, id: rec.id, x: p.x, y: p.y });
+  });
+  function pointerEnd(e) {
+    const rec = activePointers.get(e.pointerId);
+    if (!rec || !meta) return;
+    e.preventDefault();
+    const p = mapPoint(e);
+    send({ t: 'touch', action: 1, id: rec.id, x: p.x, y: p.y });
+    activePointers.delete(e.pointerId);
+  }
+  canvas.addEventListener('pointerup', pointerEnd);
+  canvas.addEventListener('pointercancel', pointerEnd);
+  canvas.addEventListener('lostpointercapture', (e) => {
+    if (activePointers.has(e.pointerId)) pointerEnd(e);
+  });
+  canvas.addEventListener('wheel', (e) => {
+    if (!meta) return;
+    e.preventDefault();
+    const p = mapPoint(e);
+    const v = Math.max(-1, Math.min(1, (e.deltaY > 0 ? -1 : 1) * 0.4));
+    send({ t: 'scroll', x: p.x, y: p.y, h: 0, v: v });
+  }, { passive: false });
+  document.addEventListener('gesturestart', e => e.preventDefault());
+
+  menuBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    menu.classList.toggle('open');
+  });
+  menu.querySelectorAll('button[data-key]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      send({ t: 'key', keycode: parseInt(btn.dataset.key, 10) });
+      menu.classList.remove('open');
+    });
+  });
+  document.getElementById('btnText').addEventListener('click', (e) => {
+    e.preventDefault();
+    menu.classList.remove('open');
+    const text = prompt('Текст для вставки в Android:');
+    if (text) send({ t: 'text', text: text });
+  });
+  document.getElementById('btnFs').addEventListener('click', async (e) => {
+    e.preventDefault();
+    menu.classList.remove('open');
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+        try { if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape'); } catch (e2) {}
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch (e2) {}
+    setTimeout(layout, 150);
+  });
+
+  setInterval(() => {
+    fps = frameCount;
+    frameCount = 0;
+    if (!meta) return;
+    const q = decoder ? decoder.decodeQueueSize : 0;
+    setStatus(fps + ' fps · ' + meta.w + '×' + meta.h + (q ? ' · очередь ' + q : ''));
+  }, 1000);
+
+  showCenter('Подключение к Android…<small>Прямой H.264 · 854×480 · 30 fps</small>');
+  connect();
+})();
+</script>
+</body>
+</html>
