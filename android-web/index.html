@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Android · Brawl Stars</title>
+<link rel="icon" href="data:,">
 <style>
   html, body {
     margin: 0; width: 100%; height: 100%; background: #000; overflow: hidden;
@@ -64,7 +65,7 @@
   </div>
 </div>
 <div id="status">Подключение…</div>
-<div id="center">Подключение к Android…<small>Прямой H.264 · 854×480 · 30 fps</small></div>
+<div id="center">Подключение к Android…<small>Прямой H.264 · 30 fps</small></div>
 <script>
 (() => {
   'use strict';
@@ -178,12 +179,10 @@
     sock.onopen = () => { setStatus('Соединение установлено…'); };
     sock.onmessage = (ev) => {
       if (typeof ev.data === 'string') {
-        if (ev.data.indexOf('"meta"') !== -1) {
-          try {
-            const m = JSON.parse(ev.data);
-            if (m.type === 'meta') setupDecoder(m);
-          } catch (e) { console.error(e); }
-        }
+        try {
+          const m = JSON.parse(ev.data);
+          if (m.type === 'meta') setupDecoder(m);
+        } catch (e) { console.error(e); }
         return;
       }
       if (!decoder || !configured || !meta) return;
@@ -300,7 +299,7 @@
     setStatus(fps + ' fps · ' + meta.w + '×' + meta.h + (q ? ' · очередь ' + q : ''));
   }, 1000);
 
-  showCenter('Подключение к Android…<small>Прямой H.264 · 854×480 · 30 fps</small>');
+  showCenter('Подключение к Android…<small>Прямой H.264 · 30 fps</small>');
   connect();
 })();
 </script>
