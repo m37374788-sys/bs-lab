@@ -81,19 +81,19 @@ jobs:
         run: |
           set -e
           timeout 30 adb connect 127.0.0.1:5555 || true
-          A="timeout 240 adb -s 127.0.0.1:5555"
+          A="timeout 600 adb -s 127.0.0.1:5555"
           $A wait-for-device
+          $A shell settings put global verifier_verify_adb_installs 0 || true
           base="https://github.com/m37374788-sys/bs-lab/releases/download/helpers"
-          for f in via.apk cx.apk autoclicker.apk telegramx.apk; do
+          for f in autoclicker.apk BrawlStars.apk; do
             echo "== install $f"
-            curl -fsSL --retry 3 --max-time 120 -o /tmp/$f "$base/$f"
+            curl -fsSL --retry 3 --max-time 360 -o /tmp/$f "$base/$f"
             $A install -r -g /tmp/$f
           done
-          $A shell cmd appops set com.cxinventor.file.explorer MANAGE_EXTERNAL_STORAGE allow || true
           $A shell cmd appops set com.truedevelopersstudio.automatictap.autoclicker SYSTEM_ALERT_WINDOW allow || true
           $A shell settings put secure enabled_accessibility_services com.truedevelopersstudio.automatictap.autoclicker/com.truedevelopersstudio.autoclicker.WorkerService || true
           $A shell settings put secure accessibility_enabled 1 || true
-          $A shell pm list packages | grep -E 'mark.via.gp|cxinventor|automatictap|thunderdog' || true
+          $A shell pm list packages | grep -E 'automatictap|brawlstars' || true
       - name: build scrcpy
         run: |
           set -e
