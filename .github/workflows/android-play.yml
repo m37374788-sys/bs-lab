@@ -3,11 +3,11 @@ on:
   workflow_dispatch:
     inputs:
       minutes:
-        description: "Session length in minutes (max 300)"
+        description: "Session length in minutes (max 355)"
         default: "60"
       bitrate:
         description: "Video bitrate (bps)"
-        default: "8000000"
+        default: "2000000"
 
 jobs:
   android:
@@ -17,14 +17,13 @@ jobs:
       contents: read
       issues: write
     steps:
+      - name: checkout
+        uses: actions/checkout@v4
       - name: deps
         run: |
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
-            android-tools-adb curl xz-utils openssh-client tigervnc-standalone-server \
-            novnc websockify openbox xdotool wmctrl unzip ca-certificates \
-            meson ninja-build build-essential pkg-config libsdl2-dev \
-            libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libavdevice-dev >/dev/null
+            android-tools-adb curl xz-utils unzip ca-certificates python3-aiohttp >/dev/null
       - name: binder
         run: |
           sudo modprobe binder_linux
@@ -36,16 +35,17 @@ jobs:
           if [ -n "${{ secrets.DOCKERHUB_TOKEN }}" ]; then
             printf '%s' "${{ secrets.DOCKERHUB_TOKEN }}" | docker login docker.io -u "${{ secrets.DOCKERHUB_USERNAME }}" --password-stdin >/dev/null 2>&1 || true
           fi
-          docker pull redroid/redroid:14.0.0-latest >/dev/null
+          IMAGE=redroid/redroid:14.0.0_64only-latest
+          docker pull $IMAGE >/dev/null
           boot() {
             docker rm -f redroid >/dev/null 2>&1
             sudo umount /dev/binderfs 2>/dev/null
             sudo mount -t binder binder /dev/binderfs
             docker run -d --name redroid --privileged -v /dev/binderfs:/dev/binderfs \
-              -p 127.0.0.1:5555:5555 --memory 16g redroid/redroid:14.0.0-latest \
+              -p 127.0.0.1:5555:5555 --memory 16g $IMAGE \
               androidboot.redroid_gpu_mode=guest \
-              androidboot.redroid_width=1024 androidboot.redroid_height=576 \
-              androidboot.redroid_dpi=192 androidboot.redroid_fps=60 androidboot.use_memfd=true >/tmp/run.out 2>/tmp/run.err || { echo "run failed: $(tail -2 /tmp/run.err)"; return 1; }
+              androidboot.redroid_width=854 androidboot.redroid_height=480 \
+              androidboot.redroid_dpi=160 androidboot.redroid_fps=60 androidboot.use_memfd=true >/tmp/run.out 2>/tmp/run.err || { echo "run failed: $(tail -2 /tmp/run.err)"; return 1; }
             local d=$((SECONDS + 150))
             until [ $SECONDS -ge $d ]; do
               sleep 3
@@ -58,7 +58,7 @@ jobs:
             echo "== attempt $a"
             boot && { echo "booted $a"; exit 0; }
             docker rm -f redroid >/dev/null 2>&1
-            if [ $((a % 2)) = 0 ]; then docker pull redroid/redroid:14.0.0-latest >/dev/null 2>&1 || true; docker image prune -f >/dev/null 2>&1; fi
+            if [ $((a % 2)) = 0 ]; then docker pull $IMAGE >/dev/null 2>&1 || true; docker image prune -f >/dev/null 2>&1; fi
             sleep 6
           done
           echo "no boot"; exit 1
@@ -76,7 +76,15 @@ jobs:
           $A shell 'settings put system accelerometer_rotation 0' || true
           $A shell 'settings put system user_rotation 1' || true
           $A shell 'input keyevent 224' || true
-          $A shell 'wm size; getprop ro.build.version.release; getprop ro.product.cpu.abilist'
+          $A shell 'wm size; wm density; getprop ro.build.version.release; getprop ro.product.cpu.abilist; getprop ro.redroid.fps'
+          echo "== disable unnecessary system apps"
+          P="$($A shell pm list packages 2>/dev/null | tr -d '\r')"
+          for p in com.android.gallery3d com.android.camera2 com.android.calendar com.android.contacts com.android.deskclock com.android.quicksearchbox com.google.android.apps.photos com.google.android.googlequicksearchbox com.android.mms com.android.email com.android.music com.android.soundrecorder com.android.calculator2 com.google.android.calendar com.google.android.contacts com.google.android.dialer com.google.android.apps.messaging; do
+            if echo "$P" | grep -qx "package:$p"; then
+              echo "disable $p"
+              $A shell pm disable-user --user 0 "$p" >/dev/null 2>&1 || true
+            fi
+          done
       - name: apps
         run: |
           set -e
@@ -87,44 +95,54 @@ jobs:
           base="https://github.com/m37374788-sys/bs-lab/releases/download/helpers"
           for f in autoclicker.apk BrawlStars.apk; do
             echo "== install $f"
-            curl -fsSL --retry 3 --max-time 360 -o /tmp/$f "$base/$f"
+            curl -fsSL --retry 3 --max-time 480 -o /tmp/$f "$base/$f"
             $A install -r -g /tmp/$f
           done
           $A shell cmd appops set com.truedevelopersstudio.automatictap.autoclicker SYSTEM_ALERT_WINDOW allow || true
           $A shell settings put secure enabled_accessibility_services com.truedevelopersstudio.automatictap.autoclicker/com.truedevelopersstudio.autoclicker.WorkerService || true
           $A shell settings put secure accessibility_enabled 1 || true
           $A shell pm list packages | grep -E 'automatictap|brawlstars' || true
-      - name: build scrcpy
+      - name: scrcpy server
         run: |
           set -e
-          cd /opt
-          curl -fsSL --retry 3 --max-time 90 -o scrcpy-server-v3.3.4 https://github.com/Genymobile/scrcpy/releases/download/v3.3.4/scrcpy-server-v3.3.4
-          curl -fsSL --retry 3 --max-time 90 -o scrcpy.tar.gz https://github.com/Genymobile/scrcpy/archive/refs/tags/v3.3.4.tar.gz
-          tar xzf scrcpy.tar.gz
-          cd scrcpy-3.3.4
-          meson setup build --buildtype=release -Dprebuilt_server=/opt/scrcpy-server-v3.3.4 -Dusb=false >/tmp/meson.log 2>&1 || { tail -50 /tmp/meson.log; exit 1; }
-          ninja -C build >/tmp/ninja.log 2>&1 || { tail -50 /tmp/ninja.log; exit 1; }
-          ls -l build/app/scrcpy /opt/scrcpy-server-v3.3.4
-      - name: desktop
+          curl -fsSL --retry 3 --max-time 90 -o /tmp/scrcpy-server-v3.3.4 https://github.com/Genymobile/scrcpy/releases/download/v3.3.4/scrcpy-server-v3.3.4
+          timeout 30 adb connect 127.0.0.1:5555 || true
+          timeout 60 adb -s 127.0.0.1:5555 wait-for-device
+          adb -s 127.0.0.1:5555 push /tmp/scrcpy-server-v3.3.4 /data/local/tmp/scrcpy-server.jar
+          ls -l /tmp/scrcpy-server-v3.3.4
+      - name: stream
         run: |
           set -e
-          export DISPLAY=:0 SCRCPY_SERVER_PATH=/opt/scrcpy-server-v3.3.4
-          SCRCPY=/opt/scrcpy-3.3.4/build/app/scrcpy
-          Xvnc :0 -geometry 1024x576 -depth 24 -rfbport 5900 -localhost -SecurityTypes None -AlwaysShared -AcceptKeyEvents -AcceptPointerEvents -nolisten tcp >/tmp/xvnc.log 2>&1 &
-          sleep 3
-          DISPLAY=:0 openbox >/tmp/openbox.log 2>&1 &
-          sleep 2
-          websockify --web=/usr/share/novnc/ 6080 127.0.0.1:5900 >/tmp/websockify.log 2>&1 &
+          A="timeout 60 adb -s 127.0.0.1:5555"
+          $A shell 'svc power stayon true' || true
+          $A shell 'input keyevent 224' || true
+          SCID=12345678
+          BITRATE='${{ inputs.bitrate }}'
+          case "$BITRATE" in ''|*[!0-9]*) BITRATE=2000000;; esac
+          start_stream() {
+            timeout 30 adb connect 127.0.0.1:5555 >/dev/null 2>&1 || true
+            timeout 30 adb -s 127.0.0.1:5555 wait-for-device >/dev/null 2>&1 || true
+            adb -s 127.0.0.1:5555 forward --remove tcp:27183 >/dev/null 2>&1 || true
+            adb -s 127.0.0.1:5555 forward tcp:27183 localabstract:scrcpy_${SCID} >/dev/null
+            nohup adb -s 127.0.0.1:5555 shell "CLASSPATH=/data/local/tmp/scrcpy-server.jar app_process / com.genymobile.scrcpy.Server 3.3.4 scid=${SCID} log_level=info video=true audio=false control=true tunnel_forward=true max_fps=30 video_bit_rate=${BITRATE} video_codec_options=i-frame-interval=2 stay_awake=true" >/tmp/scrcpy-server.log 2>&1 &
+            sleep 1
+            nohup python3 "$GITHUB_WORKSPACE/android-web/server.py" 27183 8080 >/tmp/web.log 2>&1 &
+          }
+          start_stream
+          READY=0
+          for i in $(seq 1 45); do
+            if curl -fsS --max-time 2 http://127.0.0.1:8080/health 2>/dev/null | grep -q '"ready":true'; then READY=1; break; fi
+            sleep 1
+          done
+          echo "ready=$READY"
+          if [ "$READY" != 1 ]; then
+            echo '--- web.log'; tail -60 /tmp/web.log || true
+            echo '--- scrcpy-server.log'; tail -60 /tmp/scrcpy-server.log || true
+            exit 1
+          fi
           curl -fsSL --retry 3 --max-time 90 -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64
           chmod +x /tmp/cloudflared
-          nohup /tmp/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:6080 >/tmp/cloudflared.log 2>&1 &
-          sleep 3
-          $SCRCPY --no-audio -s 127.0.0.1:5555 --max-size=1024 --max-fps=60 --video-bit-rate=4M --fullscreen >/tmp/scrcpy.log 2>&1 &
-          sleep 7
-          DISPLAY=:0 wmctrl -l > /tmp/wm.log 2>&1 || true
-          WID=$(DISPLAY=:0 xdotool search --onlyvisible --class scrcpy 2>/dev/null | head -1 || true)
-          if [ -z "$WID" ]; then WID=$(DISPLAY=:0 xdotool search --onlyvisible --name 'redroid|Android' 2>/dev/null | head -1 || true); fi
-          if [ -n "$WID" ]; then DISPLAY=:0 xdotool windowactivate --sync "$WID" 2>/dev/null || true; fi
+          nohup /tmp/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8080 >/tmp/cloudflared.log 2>&1 &
           URL=""
           for i in $(seq 1 30); do
             URL=$(grep -Eo 'https://[a-zA-Z0-9.-]+\.trycloudflare\.com' /tmp/cloudflared.log | head -1 || true)
@@ -132,27 +150,32 @@ jobs:
             sleep 2
           done
           echo "URL=$URL"
-          sleep 10
-          # publish URL live (workflow log is unavailable until job end)
-          BODY="${URL}/vnc.html?autoconnect=1&resize=scale&reconnect=1"
+          sleep 5
+          BODY="${URL}/"
           curl -sS --max-time 20 -X POST \
             -H "Authorization: Bearer ${{ github.token }}" \
             -H "Accept: application/vnd.github+json" \
+            -H "Content-Type: application/json" \
             https://api.github.com/repos/m37374788-sys/bs-lab/issues \
             -d "{\"title\":\"android-play session\",\"body\":\"${BODY}\"}" >/tmp/issue.json || true
-          echo "### Android Android 14 arm64-v8a готов" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Android 14 arm64-v8a (64-only) готов" >> "$GITHUB_STEP_SUMMARY"
+          echo "Разрешение 854x480, 60 Гц, прямой H.264 30 fps / ${BITRATE} bps, RAM 16 ГБ." >> "$GITHUB_STEP_SUMMARY"
           if [ -n "$URL" ]; then
-            echo "Открой в браузере: ${URL}/vnc.html?autoconnect=1&resize=scale&reconnect=1" >> "$GITHUB_STEP_SUMMARY"
+            echo "Открой в браузере: ${URL}/" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "URL не получен — смотри /tmp/cloudflared.log" >> "$GITHUB_STEP_SUMMARY"
             tail -20 /tmp/cloudflared.log || true
           fi
-          echo "Управление: касание/мышь в окне Android; сессия ${URL:-?} до ${{ inputs.minutes }} мин."
+          echo "Сессия ${URL:-?} до ${{ inputs.minutes }} мин."
           END=$(( $(date +%s) + ${{ inputs.minutes }} * 60 ))
           while [ "$(date +%s)" -lt "$END" ]; do
             sleep 20
-            if ! pgrep -f 'scrcpy' >/dev/null 2>&1; then
-              timeout 30 adb connect 127.0.0.1:5555 >/dev/null 2>&1 || true
-              DISPLAY=:0 $SCRCPY --no-audio -s 127.0.0.1:5555 --max-size=1024 --max-fps=60 --video-bit-rate=4M --fullscreen >/tmp/scrcpy.log 2>&1 &
+            if ! pgrep -f '[a]ndroid-web/server.py' >/dev/null 2>&1 || ! pgrep -f '[c]om.genymobile.scrcpy.Server' >/dev/null 2>&1; then
+              echo "$(date -u +%T) stream died, restarting"
+              pkill -f '[a]ndroid-web/server.py' 2>/dev/null || true
+              pkill -f '[c]om.genymobile.scrcpy.Server' 2>/dev/null || true
+              timeout 20 adb -s 127.0.0.1:5555 shell 'pkill -f com.genymobile.scrcpy.Server 2>/dev/null || true' || true
+              sleep 1
+              start_stream
             fi
           done
