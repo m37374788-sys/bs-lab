@@ -192,6 +192,15 @@ async def video_loop():
                 async with cli["lock"]:
                     if cli["need_key"]:
                         continue
+                    # If the network/browser cannot keep up, drop the connection
+                    # instead of building an ever-growing delay. The page reconnects
+                    # and immediately receives a fresh keyframe.
+                    writer = getattr(ws, "_writer", None)
+                    transport = getattr(writer, "transport", None) or getattr(writer, "_transport", None)
+                    if transport is not None and transport.get_write_buffer_size() > 262144:
+                        clients.pop(ws, None)
+                        await ws.close()
+                        continue
                     await ws.send_bytes(packet)
             except Exception:
                 clients.pop(ws, None)
